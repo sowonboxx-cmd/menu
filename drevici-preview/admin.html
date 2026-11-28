@@ -2606,8 +2606,11 @@ async function rcAct(a,d){
   if(a==='rcUnblk'){ const day=UI.bsh; UI.bsh=null; UI.bedit=false; return rcAct('rcBlk',{d:day}); }
   if(a==='rcWhySave'){ const day=UI.bsh, why=UI.bwhy==='Autre'?((document.getElementById('rc-why')||{}).value||'').trim():UI.bwhy; if(!why){ toast('Écrivez la raison'); return; }
     const old=(RC.why||{})[day]; RC.why=RC.why||{}; RC.why[day]=why; UI.bsh=null; UI.bedit=false; render();
-    const r=await sb.from('blocked_dates').update({reason:why}).eq('client_slug',RESA_SLUG).eq('date_iso',day).select();
-    if(r.error||!(r.data||[]).length){ RC.why[day]=old; toast('Impossible : '+(r.error?r.error.message:'écriture refusée par la base')); render(); return; }
+    // La base n'autorise pas la modification d'un jour bloqué : on le retire puis on le remet avec la nouvelle raison.
+    const r0=await sb.from('blocked_dates').delete().eq('client_slug',RESA_SLUG).eq('date_iso',day);
+    if(r0.error){ RC.why[day]=old; toast('Impossible : '+r0.error.message); render(); return; }
+    const r=await sb.from('blocked_dates').insert({client_slug:RESA_SLUG,date_iso:day,reason:why});
+    if(r.error){ await sb.from('blocked_dates').insert({client_slug:RESA_SLUG,date_iso:day,reason:old||null}); RC.why[day]=old; toast('Impossible : '+r.error.message); render(); return; }
     toast('Raison enregistrée · '+why); return; }
   if(a==='rcBlk'||a==='rcBlkOk'){ const day=a==='rcBlkOk'?UI.bsh:d.d, on=RC.blk.includes(day);
     let why=''; if(!on){ why=UI.bwhy==='Autre'?((document.getElementById('rc-why')||{}).value||'').trim():UI.bwhy; if(UI.bwhy==='Autre'&&!why){ toast('Écrivez la raison'); return; } UI.bsh=null; RC.why=RC.why||{}; RC.why[day]=why; }
