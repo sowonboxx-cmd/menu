@@ -78,6 +78,8 @@ P = {
    ("<span class=\"pill-test\">${PV_SURZUR?'Surzur · copie de test':'Copie de test'}</span>", ""),
    ("const SITE_URL='https://drevici-preview.beltab.app/';", "const SITE_URL='https://drevici.beltab.app/';"),
    ("const CL_SLUG=SLUG;", "const CL_SLUG='drevici-paris';"),
+   ("const VENUE=PV_SURZUR?'Surzur':'Paris';", "const VENUE='Paris';"),
+   ("const VENUES=[['Paris','https://drevici-preview.beltab.app/admin'],['Surzur','https://drevici-preview.beltab.app/admin?resto=surzur']];", "const VENUES=[['Paris','https://drevici.beltab.app/admin'],['Surzur','https://drevici-surzur.beltab.app/admin']];"),
  ],
 }
 for f, pairs in P.items():

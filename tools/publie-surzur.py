@@ -43,6 +43,7 @@ P = {
    ("const SLUG=QS.get('slug')||'drevici';", f"const SLUG=QS.get('slug')||'{SLUG}';", 1),
    ("const RESA_SLUG='drevici-paris', STATS_SLUG='drevici';", f"const RESA_SLUG='{SLUG}', STATS_SLUG='{SLUG}';", 1),
    ("const CL_SLUG='drevici-paris';", f"const CL_SLUG='{SLUG}';", 1),
+   ("const VENUE='Paris';", "const VENUE='Surzur';", 1),
    ("https://drevici.beltab.app/", HOST, 0),
  ],
  'studio/index.html': [
