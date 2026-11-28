@@ -1722,7 +1722,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&UI.info){ UI.info=
 window.addEventListener('hashchange',()=>{ parseHash(); UI.delc=null; UI.info=null; UI.igPick=false; render(); scrollTo(0,0); jumpToBlock(); });
 function jumpToBlock(){ if(!(PG==='etab'||PG==='site')||!ARG) return; if(PG==='etab'&&matchMedia('(max-width:899px)').matches) return; const el=document.getElementById('b-'+ARG); if(!el) return; el.scrollIntoView({block:'start',behavior:'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 
-const NAV=[['dash','stats','Tableau de bord'],['resa','resa','Réservations'],['clients','users','Clients'],['messages','chat','Messages'],['emails','mail','Emails'],['carte','carte','Ma carte'],['menus','spe','Mes menus'],['stats','vue','Statistiques']];
+const NAV=[['dash','stats','Tableau de bord'],['resa','resa','Réservations'],['resa/esp','table','Ma salle'],['clients','users','Clients'],['messages','chat','Messages'],['emails','mail','Emails'],['carte','carte','Ma carte'],['menus','spe','Mes menus'],['stats','vue','Statistiques']];
 const NAVS=[['equipe','users','Équipe'],['app','lune','Apparence'],['secu','sauv','Sécurité']];
 // ══ Formules : qui a accès à quoi ══
 // Les interrupteurs viennent de workers/tenants.js (OFFERS par formule + réglages du restaurant) ;
@@ -1757,7 +1757,7 @@ const NAV_ETAB=[['etab/etab','etab','Informations'],['etab/logo','logo','Logo'],
 const ENTREE_ON=/^drevici(-test)?$/.test(SLUG);
 const NAV_SITE=[...(ENTREE_ON?[['site/ecran','ecran','Page d\'entrée']]:[]),['site/acc','acc','Accueil'],['site/plats','plats','Menu'],['site/pres','pres','Présentation'],['site/coul','coul','Couleurs']];
 const PARENT={evolution:'carte',export:'carte',xprint:'carte',xgbiz:'carte',xinsta:'carte',xcol:'carte',mdj:'menus',mdjedit:'menus',formule:'menus',fedit:'menus',fsec:'menus',fmod:'menus',modeles:'menus',tuner:'menus'};
-const nv=([k,ic,l])=>{ const [pg,sub]=k.split('/'); const on=sub?(PG===pg&&(ARG===sub||(!ARG&&(pg==='etab'?'etab':'acc')===sub))):(PG===k||PARENT[PG]===k); const nb=k==='messages'?msgNew():0; return `<a class="nv${on?' on':''}" href="#/${k}">${I(ic)}${l}${nb?`<span class="nv-bd">${nb}</span>`:''}</a>`; };
+const nv=([k,ic,l])=>{ const [pg,sub]=k.split('/'); const on=k==='resa/esp'?(PG==='resa'&&SALLE_ARGS.includes(ARG)):k==='resa'?(PG==='resa'&&!SALLE_ARGS.includes(ARG)):sub?(PG===pg&&(ARG===sub||(!ARG&&(pg==='etab'?'etab':'acc')===sub))):(PG===k||PARENT[PG]===k); const nb=k==='messages'?msgNew():0; return `<a class="nv${on?' on':''}" href="#/${k}">${I(ic)}${l}${nb?`<span class="nv-bd">${nb}</span>`:''}</a>`; };
 const STUDIO_AREAS=['calendrier','campagnes','tshirts'];
 const staffSide=()=>`<nav class="side"><a class="who" href="#/dash">${logoBox()}<b>${esc(DATA.restaurantName||'Mon restaurant')}</b></a>
   ${NAV.filter(navOk).map(nv).join('')}<div class="gap"></div>${STAFF.some(a=>STUDIO_AREAS.includes(a))?`<a class="nv" href="${SITE_URL}studio/">${I('stats')}Studio</a>`:''}<a class="nv" href="${SITE_URL}" target="_blank" rel="noopener">${I('share')}Site ↗</a><a class="nv${PG==='compte'?' on':''}" href="#/compte">${I('compte')}Mon compte</a></nav>`;
@@ -1862,7 +1862,7 @@ function dash(){
   const mrow=([href,k,t,sub,c])=>`<a class="mli" href="#/${href}"><span class="mic" style="color:${c}">${I(k)}</span><span class="mtx"><b>${t}</b><small>${sub}</small></span><span class="chev">›</span></a>`;
   const am=applyAppearance();
   const mhome=`<section class="mhome full">
-    <div class="msec">Au quotidien</div><div class="mlist">${[['carte','carte','Ma carte','Ajouter · Modifier · Exporter · Partager','#1E5AA8'],['clients','users','Mes clients','Base clients · Envoyer un email','#0F766E'],['messages','chat','Messages',msgNew()?`${msgNew()} nouveau${msgNew()>1?'x':''} message${msgNew()>1?'s':''}`:'Les messages de votre site','#B45309'],['menus','spe','Mes menus','Menu du jour · Menus personnalisés','#B4561B'],['comm','mail','Communication','Réseaux sociaux · Table Boost · Emails','#7B3FB8']].map(mrow).join('')}</div>
+    <div class="msec">Au quotidien</div><div class="mlist">${[['carte','carte','Ma carte','Ajouter · Modifier · Exporter · Partager','#1E5AA8'],['clients','users','Mes clients','Base clients · Envoyer un email','#0F766E'],['messages','chat','Messages',msgNew()?`${msgNew()} nouveau${msgNew()>1?'x':''} message${msgNew()>1?'s':''}`:'Les messages de votre site','#B45309'],['menus','spe','Mes menus','Menu du jour · Menus personnalisés','#B4561B'],['resa/esp','table','Ma salle','Salle et tables · Services · Table Boost','#2E7D4F'],['comm','mail','Communication','Réseaux sociaux · Table Boost · Emails','#7B3FB8']].map(mrow).join('')}</div>
     <div class="msec">Réglages</div><div class="mlist">${[['etab','etab','Mon établissement','Informations générales','#2E7D4F'],['site','acc','Mon site','Accueil · Menu · Couleurs','#C0392B']].map(mrow).join('')}</div>
     <div class="msec">Autres</div><div class="mlist">${[['stats','vue','Statistiques','Visites du site · QR table · offres','#0E8A8A'],['equipe','users','Équipe','Comptes admin et staff · accès','#3A5A8C'],['secu','sauv','Sécurité','Sauvegardes · Historique','#6B7080'],['compte','compte','Mon compte','Mot de passe · Se déconnecter','#1E5AA8']].map(mrow).join('')}</div>
     <div class="msec">Thème</div><div class="mlist"><div class="mli"><span class="mic" style="color:#6E56CF">${I('lune')}</span><span class="mtx"><b>Apparence</b></span><label class="msel">${{clair:'Clair',sombre:'Sombre',systeme:'Système'}[am]}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg><select data-act="appSel" aria-label="Apparence">${[['systeme','Système'],['clair','Clair'],['sombre','Sombre']].map(([k,l])=>`<option value="${k}"${am===k?' selected':''}>${l}</option>`).join('')}</select></label></div></div>
@@ -2465,7 +2465,7 @@ function pageResa(){
   const tm=iso(Date.now()+864e5), dlab=d=>d===t?'Aujourd\u2019hui':d===tm?'Demain':(x=>x.charAt(0).toUpperCase()+x.slice(1))(fmtDay(d));
   const body=days.length?days.map(d=>{ const its=list.filter(r=>r.date_iso===d); const cov=its.reduce((a,r)=>a+(+r.covers||0),0);
     return `<div class="jg" id="jg-${d}"><div class="jl"><b>${dlab(d)}</b><small>${its.length} résa${its.length>1?'s':''} · ${cov} couverts</small></div>${its.map(r=>resaRow(r,sel===r)).join('')}</div>`; }).join(''):`<div class="jg"><div class="empty">Aucune réservation dans les 14 prochains jours.</div></div>`;
-  return mtop('Tableau de bord','dash')+ph('Réservations',`${list.filter(r=>r.date_iso===t).length} aujourd'hui · ${list.length} sur 14 jours`,'')+
+  return mtop('Tableau de bord','dash')+crumb([['Réservations']])+ph('',`${list.filter(r=>r.date_iso===t).length} aujourd'hui · ${list.length} sur 14 jours`,'')+
   resaTabs()+`<div class="pgrid g-3-1"><div>${(()=>{ const v=UI.rview||'av', rg=rcRange(), ok=RC.key===rg[0]+'_'+rg[1]; const n=k=>k==='av'?list.length:(v===k&&ok?RC.rows.length:RCN[k]);
     return `<nav class="st">${[['av','À venir'],['wk','Semaine'],['mo','Mois']].map(([k,l])=>`<a href="#/resa" data-act="rcView" data-v="${k}" class="${v===k?'on':''}">${l}${n(k)!==''?`<em>${n(k)}</em>`:''}</a>`).join('')}</nav>`; })()}<div class="jw">${(UI.rview||'av')==='av'?body:rcView()}</div></div>
   <div>${sel?`<div class="rdet desk">${card('Réservation · '+esc(sel.ref||''),'resa',resaDetail(sel)).replace('id="b-resa"','id="b-rdet"')}<button type="button" class="rdet-x" data-act="rsClose" aria-label="Fermer">✕</button></div>`:''}${card('À traiter','alert',row(pill(String(noTable.length),noTable.length?'warn':''),'Réservation'+(noTable.length>1?'s':'')+' sans table')+row(pill(String(WAIT.length)),'Liste d\'attente'))}
@@ -2505,7 +2505,10 @@ async function resaUpd(ref,patch,ok){
 }
 
 // ── communication ──
-const resaTabs=()=>`<div class="rtabs">${[['','Réservations'],['boost','Table Boost'],['esp','Salle et tables'],['svc','Services'],['stats','Statistiques']].filter(([k])=>!lockOf('resa',k)).map(([k,l])=>`<a href="#/resa${k?'/'+k:''}" class="${(ARG||'')===k?'on':''}">${l}</a>`).join('')}</div>`;
+// Réservations : la liste et ses statistiques. La salle, les services et Table Boost sont dans « Ma salle » (Will, 28/11/2026).
+const SALLE_ARGS=['esp','svc','boost'];
+const salleTabs=()=>`<div class="rtabs">${[['esp','Salle et tables'],['svc','Services'],['boost','Table Boost']].filter(([k])=>!lockOf('resa',k)).map(([k,l])=>`<a href="#/resa/${k}" class="${(ARG||'')===k?'on':''}">${l}</a>`).join('')}</div>`;
+const resaTabs=()=>`<div class="rtabs">${[['','Réservations'],['stats','Statistiques']].filter(([k])=>!lockOf('resa',k)).map(([k,l])=>`<a href="#/resa${k?'/'+k:''}" class="${(ARG||'')===k?'on':''}">${l}</a>`).join('')}</div>`;
 
 // ══ Messages des clients (bouton « Message » du site) : table contact_messages ══
 const msgNew=()=>MSGS.filter(m=>m.status==='new').length;
@@ -2661,7 +2664,7 @@ function pageResaBoost(){
   const now=new Date(), cur=BOOSTS.filter(o=>o.status!=='cancelled'&&(UI.tball||new Date(o.deadline)>now||o.date_iso>=t)), offs=(UI.tball?BOOSTS:cur).slice(0,UI.tball?60:6);
   const offers=`<section class="tb-card tb2-o"><div class="tb2-oh"><h3>${UI.tball?'Toutes vos offres':'Vos offres en cours'}</h3><button type="button" class="tb2-lnk" data-act="tbAll">${UI.tball?'En cours':'Historique'}</button></div>
     ${offs.length?offs.map(o=>{ const s=tbOffStat(o), [st,sc]=tbOffState(o); return `<button type="button" class="tb2-of" data-act="tbOpen" data-id="${o.id}"><div><b>${esc(o.title)}</b><small>${esc(tbCap(new Date(o.date_iso+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'})))} ${esc((o.service||'').toLowerCase())} · ${esc(o.code)}</small></div><span class="tb-pill ${sc}">${s.n&&st!=='À publier'?'+ '+s.n+' résa'+(s.n>1?'s':'')+' · '+s.cov+' couv.':st==='À publier'?'À publier · finir':st}</span></button>`; }).join(''):'<p class="tb-empty">Pas encore d’offre en cours. Choisissez un soir creux et lancez la première promotion.</p>'}</section>`;
-  return mtop('Tableau de bord','dash')+resaTabs()+main+`<div class="tb2-b">${offers}${gain}</div>`;
+  return mtop('Ma salle','resa/esp')+crumb([['Ma salle','resa/esp'],['Table Boost']])+salleTabs()+main+`<div class="tb2-b">${offers}${gain}</div>`;
 }
 
 // ── Création d'une offre, en 4 étapes ──
@@ -3249,12 +3252,12 @@ function pageResaEsp(){
   const v=can('floorplan')?(UI.espv||'plan'):'list';
   const vs=`<div><div class="vsel">${[['plan','Plan de salle'],['list','Liste des tables']].map(([k,l])=>`<a href="#" data-act="espV" data-v="${k}" class="${v===k?'on':''}">${l}</a>`).join('')}</div></div>`;
   const plan=`<section class="fpsec fpB"><div id="fpHost"></div></section>`;
-  return mtop('Réservations','resa')+crumb([['Réservations','resa'],['Salle et tables']])+ph('Salle et tables',`${SPACES.length} espace${SPACES.length>1?'s':''} · ${TABLES.length} tables · ${capacity()} places`,'')+resaTabs()+(can('floorplan')?vs:'')+(v==='plan'?plan:`<div class="spwrap2">${spacesEditor()}</div>`);
+  return mtop('Ma salle','resa/esp')+crumb([['Ma salle','resa/esp'],['Salle et tables']])+ph('Salle et tables',`${SPACES.length} espace${SPACES.length>1?'s':''} · ${TABLES.length} tables · ${capacity()} places`,'')+salleTabs()+(can('floorplan')?vs:'')+(v==='plan'?plan:`<div class="spwrap2">${spacesEditor()}</div>`);
 }
 function pageResaSvc(){
   const rows=SERVICES.map(x=>{ const del=UI.delc==='sv'+x.id?`<span class="delc">Supprimer ?<button class="btn g" data-act="svDel" data-id="${x.id}">Oui</button><button class="btn red" data-act="delNo">Non</button></span>`:`<button class="sptrash" data-act="delAsk" data-k="sv${x.id}" aria-label="Supprimer">${I('trash')}</button>`;
     return `<div class="svrow"><input class="in svname" value="${esc(x.name)}" data-svn="${x.id}"><input class="in hr" value="${esc((x.start_time||'').slice(0,5))}" data-svt="${x.id}|start_time" inputmode="numeric" placeholder="19:00"><span class="svto">→</span><input class="in hr" value="${esc((x.end_time||'').slice(0,5))}" data-svt="${x.id}|end_time" inputmode="numeric" placeholder="21:00">${del}</div>`; }).join('');
-  return mtop('Réservations','resa')+crumb([['Réservations','resa'],['Services']])+ph('Services','Midi, soir, premier et second service : les créneaux proposés à la réservation','')+resaTabs()+
+  return mtop('Ma salle','resa/esp')+crumb([['Ma salle','resa/esp'],['Services']])+ph('Services','Midi, soir, premier et second service : les créneaux proposés à la réservation','')+salleTabs()+
    `<section class="list pc plain"><div class="pb"><p class="note" style="margin:0 0 12px">Heures au format 24 h (19:00, 22:30).</p>${rows||'<div class="empty">Aucun service.</div>'}
    <div class="svrow svnew"><input class="in svname" id="svNewN" placeholder="Nouveau service (ex. Service du soir)"><input class="in hr" id="svNewA" placeholder="19:00" inputmode="numeric"><span class="svto">→</span><input class="in hr" id="svNewB" placeholder="22:00" inputmode="numeric"><button class="btn" data-act="svAdd">${I('plus')}Ajouter</button></div></div></section>`;
 }
