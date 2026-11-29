@@ -1613,6 +1613,9 @@ body.vl-on #vzBtn{display:none}
 /* sur cette page, la fenêtre de la voix reste en bas et laisse voir la carte */
 body.vl-on #vzSheet{background:transparent;pointer-events:none}body.vl-on #vzSheet .vz-c{pointer-events:auto;max-height:52vh;box-shadow:0 -10px 30px rgba(0,0,0,.18)}
 body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
+.vl-tip2{background:var(--card);color:var(--ink)}.vl-tip2 svg{color:var(--brand-text)}
+.vl-add{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:13px 0;font:700 14.5px Inter,sans-serif;color:var(--brand-text);cursor:pointer}
+.vl-more{display:flex;align-items:center;gap:10px;margin-top:16px;background:var(--card);border-radius:18px;padding:15px 16px;font-weight:700;font-size:15px;color:var(--ink)}.vl-more svg{width:20px;height:20px;color:var(--brand-text)}
 </style>
 </head>
 <body>
@@ -2490,7 +2493,8 @@ const kcI=(k,w)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 // on touche le micro et on parle. Les changements proposés sont surlignés dans la liste avant de valider.
 function vlPrice(it,c){ if(isBevCard(c)){ const z=(it.sizes||[]).filter(x=>x.price); return z.length?z.map(x=>(x.cl?x.cl+'cl ':'')+fmtEur(x.price)+' €').slice(0,2).join(' · '):(it.price?String(it.price):''); }
   return it.priceType==='dual'?[it.p1,it.p2].filter(Boolean).map(fmtEur).join(' / ')+' €':String(it.price||''); }
-function pageCarteVoix(){
+// Avec det=true : « Ma carte en détail », la même liste propre sans le micro, pour ouvrir un plat (photo, vidéo, infos alimentaires).
+function pageCarteVoix(det){
   const T=DATA.tabs, pend=new Map(), done=VZ.lastItems||[];
   ((VZ.res&&VZ.res.ch)||[]).forEach(c=>{ const x=c.ref&&vzAt(c.ref); if(x) pend.set(x.it,c); });
   const nbAdd=((VZ.res&&VZ.res.ch)||[]).filter(c=>c.action==='ajouter').length;
@@ -2498,8 +2502,13 @@ function pageCarteVoix(){
   const secs=T.map((t,ti)=>{ const rows=[]; (t.cards||[]).forEach((c,ci)=>itemsOf(c).forEach((it,ix)=>{ const p=pend.get(it), d=done.includes(it), pr=vlPrice(it,c);
       const np=p&&p.action==='modifier'&&p.prix!=null&&!isBevCard(c)?fmtEur(p.prix)+' €':'';
       rows.push(`<a class="vl-r${p?' chg':d?' ok':''}${it.hidden&&!p?' hid':''}" href="#/carte/${ti}/${ci}/${ix}"><span class="vl-im"${it.img?` style="background-image:url('${esc(it.img)}')"`:''}>${it.img?'':I('acc')}</span><span class="vl-tx"><b>${esc((p&&p.nom)||tr(it.name))||'(sans nom)'}</b>${p?`<em class="vl-bd">${tag[p.action]||'Modifié'}</em>`:d?'<em class="vl-bd ok">Modifié</em>':it.hidden?'<em class="vl-bd off">Masqué</em>':''}<small>${esc(tr(it.desc)||'')}</small></span><span class="vl-p">${np?`<s>${esc(pr)}</s>${esc(np)}`:esc(pr)}</span></a>`); }));
-    return `<section class="vl-s" id="vl-${ti}"><div class="vl-sec">${esc(tr(t.label))||'Catégorie'}${t.visible===false?' · masquée':''}</div><div class="vl-l">${rows.join('')||'<div class="empty">Aucun plat.</div>'}</div></section>`; }).join('');
+    const adds=det?(t.cards||[]).map((c,ci)=>`<button type="button" class="vl-add" data-act="itemAdd" data-ti="${ti}" data-ci="${ci}">＋ ${isBevCard(c)?'Ajouter une boisson':'Ajouter un plat'}${(t.cards||[]).length>1&&tr(c.label)?' · '+esc(tr(c.label)):''}</button>`).join(''):'';
+    return `<section class="vl-s" id="vl-${ti}"><div class="vl-sec">${esc(tr(t.label))||'Catégorie'}${t.visible===false?' · masquée':''}</div><div class="vl-l">${rows.join('')||'<div class="empty">Aucun plat.</div>'}${adds}</div></section>`; }).join('');
   const n=(VZ.res&&VZ.res.ch||[]).length;
+  if(det) return mtop('Ma carte','carte')+crumb([['Ma carte','carte'],['En détail']])+`<div class="vl"><div class="vl-h"><h2>Ma carte en détail</h2></div>
+    <div class="vl-tip vl-tip2">${kcI('edit',2)}<span>Touchez un plat pour changer sa photo, sa vidéo, ses infos alimentaires.</span></div>
+    <div class="vl-cats">${T.map((t,ti)=>`<button type="button" data-act="vlJump" data-i="${ti}">${esc(tr(t.label))||'Catégorie'}</button>`).join('')}</div>
+    ${secs}<a class="vl-more" href="#/carte/liste">${kcI('edit')}Catégories : ajouter, renommer, changer l'ordre</a><div style="height:90px"></div></div>`;
   return mtop('Ma carte','carte')+crumb([['Ma carte','carte'],['À la voix']])+`<div class="vl">
     <div class="vl-h"><h2>Ma carte à la voix</h2></div>
     <div class="vl-tip">${kcI('mic',2)}<span>${n?`${n} changement${n>1?'s':''} à vérifier, surligné${n>1?'s':''} en jaune${nbAdd?` (dont ${nbAdd} ajout${nbAdd>1?'s':''})`:''}. Validez dans la fenêtre en bas.`:'Regardez votre carte, touchez le micro et dites ce que vous voulez changer.'}</span></div>
@@ -2512,7 +2521,7 @@ function pageCarteHome(){
   const row=(href,k,t,sub,x='')=>`<a class="kc-r" href="${href}"${x}><span class="kc-i">${kcI(k)}</span><span class="kc-t"><b>${t}</b><small>${sub}</small></span><span class="kc-c">›</span></a>`;
   const grp=(num,t,body)=>`<section class="kc-g"><div class="kc-gh"><i>${num}</i>${t}</div>${body}</section>`;
   const mod=`<div class="kc-blue"><a class="kc-r" href="#/carte/voix"><span class="kc-mi${voix?'':' lk'}">${kcI(voix?'mic':'lock',2)}</span><span class="kc-t"><b>Modifier à la voix${voix?'':' <span class="kc-ms">Master</span>'}</b><small>${voix?'Vous parlez, c’est à jour partout':'Avec la formule Master'}</small></span><span class="kc-c">›</span></a>
-    <a class="kc-r" href="#/carte/liste"><span class="kc-i2">${kcI('edit')}</span><span class="kc-t"><b>Modifier en détail</b><small>Photo, vidéo, infos alimentaires</small></span><span class="kc-c">›</span></a></div>`;
+    <a class="kc-r" href="#/carte/detail"><span class="kc-i2">${kcI('edit')}</span><span class="kc-t"><b>Modifier en détail</b><small>Photo, vidéo, infos alimentaires</small></span><span class="kc-c">›</span></a></div>`;
   const share=(can('print')?row('#/xprint','print','Imprimer','PDF prêt à imprimer'):'')+row('#/xgbiz','google','Google','Pour votre fiche Google Business')+row('#/xinsta','post','Post et story','Prêts pour Instagram, en un clic');
   return mtop('Tableau de bord','dash')+crumb([['Ma carte']])+`<div class="kcp"><div class="kc-h"><h2>Ma carte</h2><p>${n} plat${n>1?'s':''} et boissons</p></div>`
     +grp(1,'Modifier',mod)+grp(2,'Partager',`<div class="kc-l">${share}</div>`)+grp(3,'Suivre',`<div class="kc-l">${row('#/evolution','prix','Évolution de vos prix','Ce qui a changé, plat par plat')}</div>`)+`</div>`;
@@ -2521,6 +2530,7 @@ function pageCarte(){
   if(!DATA.tabs.length) return mtop('Tableau de bord','dash')+ph('Ma carte','Aucune catégorie pour l\'instant','')+`<div class="pgrid g-1">${card('Catégories','spe',`<button class="lk add" data-act="catAdd">＋ Ajouter une catégorie</button>`)}</div>`;
   if((ARG||'')==='') return pageCarteHome();
   if(ARG==='voix') return pageCarteVoix();
+  if(ARG==='detail') return pageCarteVoix(true);
   const R=carteRoute();
   if(R.ix!=null&&!isNaN(R.ix)) return pageItem(R.ti,R.ci,R.ix);
   const ti=Math.min(R.ti,DATA.tabs.length-1), tb=DATA.tabs[ti], hasArg=(ARG||'')!==''&&ARG!=='liste';
@@ -4110,9 +4120,9 @@ function render(){
   if(!(PG==='carte'&&(ARG==='voix'||/^\d/.test(ARG||'')))) VZ.lastItems=[];
   // Retour d'un plat : vers « Ma carte à la voix » si on en vient (et à la même hauteur), sinon vers sa catégorie (Will, 29/11/2026).
   const route=PG+'/'+(ARG||''), isItem=PG==='carte'&&/^\d+\/\d+\/\d+$/.test(ARG||''), prevR=UI._lastRoute||'';
-  if(isItem){ if(prevR==='carte/voix') UI.itemBack='carte/voix'; else if(!/^carte\/\d+\/\d+\/\d+$/.test(prevR)) UI.itemBack=null; }
-  if(prevR==='carte/voix'&&route!=='carte/voix') UI.vlY=scrollY;
-  const vlBack=route==='carte/voix'&&/^carte\/\d+\/\d+\/\d+$/.test(prevR);
+  if(isItem){ if(prevR==='carte/voix'||prevR==='carte/detail') UI.itemBack=prevR; else if(!/^carte\/\d+\/\d+\/\d+$/.test(prevR)) UI.itemBack=null; }
+  if((prevR==='carte/voix'||prevR==='carte/detail')&&route!==prevR) UI.vlY=scrollY;
+  const vlBack=(route==='carte/voix'||route==='carte/detail')&&/^carte\/\d+\/\d+\/\d+$/.test(prevR);
   UI._lastRoute=route;
   { const onR=PG==='resa'&&!ARG; if(onR&&UI._lastPg!=='resa') r10Live(); UI._lastPg=onR?'resa':PG; }
   let html=PG==='tuner'?`<div class="v2">${fn()}</div>`:`<div class="v2"><div class="shell">${side()}<div class="main">${trialBar()}${fn()}</div></div></div>`;
