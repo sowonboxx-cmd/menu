@@ -9,6 +9,9 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--cream:#F4EFE4;--ink:#0D255C;--blue:#253968;--gold:#D09D39;--red:#CD3232;--mute:#5f6778}
 html,body{background:var(--cream)}
+/* iPhone : sans ça, Safari grossit d'office les petits textes de l'aperçu et la carte déborde */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html.fit{overflow:hidden}html.fit body{transform-origin:0 0}
 body{font-family:'Inter',sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body.a4{width:210mm;height:297mm;overflow:hidden}
 body.a3{width:297mm;height:420mm;overflow:hidden}
@@ -127,8 +130,8 @@ function render(D,opt){
   opt=opt||{};
   const fmt=(opt.fmt||Q.get('fmt'))==='a3'?'a3':'a4';
   document.body.className=fmt;
-  // Aperçu dans l'admin : la page entière à la largeur du cadre
-  const fit=()=>{ document.documentElement.style.zoom=opt.fit?String(innerWidth/(fmt==='a3'?1122.52:793.7)):''; };
+  // Aperçu dans l'admin : la page entière à la largeur du cadre, par une mise à l'échelle (pas de zoom CSS, que Safari traite autrement)
+  const fit=()=>{ const H=document.documentElement; H.classList.toggle('fit',!!opt.fit); document.body.style.transform=opt.fit?`scale(${innerWidth/(fmt==='a3'?1122.52:793.7)})`:''; };
   fit(); window.onresize=opt.fit?fit:null;
   document.getElementById('pgsz').textContent=fmt==='a3'?'@page{size:297mm 420mm;margin:0}':'@page{size:210mm 297mm;margin:0}';
   const tabs=(D.tabs||[]).filter(t=>t.visible!==false&&!t.printHide);
