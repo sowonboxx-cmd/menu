@@ -1925,7 +1925,8 @@ const TB_I={back:'<path d="M15 5l-7 7 7 7"/>',dots:'<circle cx="5" cy="12" r="1.
 const tbSvg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${TB_I[k]}</svg>`;
 function restoTitle(){ const n=String((DATA&&DATA.restaurantName)||'Mon restaurant').trim(); return n===n.toUpperCase()?n.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()):n; }
 function topBar(){
-  const multi=VENUES.length>1, back=PG==='dash'?'':(MBACK||'dash');
+  // Retour : jamais vers la page où l'on est déjà (sinon la flèche ne fait rien).
+  const here=PG+(ARG?'/'+ARG:''), mb=MBACK&&MBACK!==here?MBACK:'dash', multi=VENUES.length>1, back=PG==='dash'?'':mb;
   const left=back?`<a class="tbb" href="#/${back}" aria-label="Retour">${tbSvg('back')}</a>`:'<span class="tbb"></span>';
   const name=`<button type="button" class="tbn"${multi?' data-act="topMenu" data-v="venue"':''}>${esc(restoTitle())}${VENUE?` <span>${esc(VENUE)}</span>`:''}${multi?tbSvg('dn'):''}</button>`;
   let m='';
@@ -2924,7 +2925,7 @@ function pageResaBoost(){
   const now=new Date(), cur=BOOSTS.filter(o=>o.status!=='cancelled'&&(UI.tball||new Date(o.deadline)>now||o.date_iso>=t)), offs=(UI.tball?BOOSTS:cur).slice(0,UI.tball?60:6);
   const offers=`<section class="tb-card tb2-o"><div class="tb2-oh"><h3>${UI.tball?'Toutes vos offres':'Vos offres en cours'}</h3><button type="button" class="tb2-lnk" data-act="tbAll">${UI.tball?'En cours':'Historique'}</button></div>
     ${offs.length?offs.map(o=>{ const s=tbOffStat(o), [st,sc]=tbOffState(o); return `<button type="button" class="tb2-of" data-act="tbOpen" data-id="${o.id}"><div><b>${esc(o.title)}</b><small>${esc(tbCap(new Date(o.date_iso+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'})))} ${esc((o.service||'').toLowerCase())} · ${esc(o.code)}</small></div><span class="tb-pill ${sc}">${s.n&&st!=='À publier'?'+ '+s.n+' résa'+(s.n>1?'s':'')+' · '+s.cov+' couv.':st==='À publier'?'À publier · finir':st}</span></button>`; }).join(''):'<p class="tb-empty">Pas encore d’offre en cours. Choisissez un soir creux et lancez la première promotion.</p>'}</section>`;
-  return mtop('Ma salle','resa/esp')+crumb([['Ma salle','resa/esp'],['Table Boost']])+salleTabs()+main+`<div class="tb2-b">${offers}${gain}</div>`;
+  return mtop('Tableau de bord','dash')+crumb([['Ma salle','resa/esp'],['Table Boost']])+salleTabs()+main+`<div class="tb2-b">${offers}${gain}</div>`;
 }
 
 // ── Création d'une offre, en 4 étapes ──
@@ -3515,12 +3516,12 @@ function pageResaEsp(){
   const noTable=activeResa().filter(r=>!liveTables(r).length);
   // « À traiter » vient de la page Réservations : c'est ici qu'on place les tables (Will, 28/11/2026).
   const todo=noTable.length||WAIT.length?`<div class="r10todo">${card('À traiter','alert',row(pill(String(noTable.length),noTable.length?'warn':''),'Réservation'+(noTable.length>1?'s':'')+' sans table')+row(pill(String(WAIT.length)),'Liste d\'attente'))}</div>`:'';
-  return mtop('Ma salle','resa/esp')+crumb([['Ma salle','resa/esp'],['Salle et tables']])+ph('Salle et tables',`${SPACES.length} espace${SPACES.length>1?'s':''} · ${TABLES.length} tables · ${capacity()} places`,'')+salleTabs()+todo+(can('floorplan')?vs:'')+(v==='plan'?plan:`<div class="spwrap2">${spacesEditor()}</div>`);
+  return mtop('Tableau de bord','dash')+crumb([['Ma salle','resa/esp'],['Salle et tables']])+ph('Salle et tables',`${SPACES.length} espace${SPACES.length>1?'s':''} · ${TABLES.length} tables · ${capacity()} places`,'')+salleTabs()+todo+(can('floorplan')?vs:'')+(v==='plan'?plan:`<div class="spwrap2">${spacesEditor()}</div>`);
 }
 function pageResaSvc(){
   const rows=SERVICES.map(x=>{ const del=UI.delc==='sv'+x.id?`<span class="delc">Supprimer ?<button class="btn g" data-act="svDel" data-id="${x.id}">Oui</button><button class="btn red" data-act="delNo">Non</button></span>`:`<button class="sptrash" data-act="delAsk" data-k="sv${x.id}" aria-label="Supprimer">${I('trash')}</button>`;
     return `<div class="svrow"><input class="in svname" value="${esc(x.name)}" data-svn="${x.id}"><input class="in hr" value="${esc((x.start_time||'').slice(0,5))}" data-svt="${x.id}|start_time" inputmode="numeric" placeholder="19:00"><span class="svto">→</span><input class="in hr" value="${esc((x.end_time||'').slice(0,5))}" data-svt="${x.id}|end_time" inputmode="numeric" placeholder="21:00">${del}</div>`; }).join('');
-  return mtop('Ma salle','resa/esp')+crumb([['Ma salle','resa/esp'],['Services']])+ph('Services','Midi, soir, premier et second service : les créneaux proposés à la réservation','')+salleTabs()+
+  return mtop('Tableau de bord','dash')+crumb([['Ma salle','resa/esp'],['Services']])+ph('Services','Midi, soir, premier et second service : les créneaux proposés à la réservation','')+salleTabs()+
    `<section class="list pc plain"><div class="pb"><p class="note" style="margin:0 0 12px">Heures au format 24 h (19:00, 22:30).</p>${rows||'<div class="empty">Aucun service.</div>'}
    <div class="svrow svnew"><input class="in svname" id="svNewN" placeholder="Nouveau service (ex. Service du soir)"><input class="in hr" id="svNewA" placeholder="19:00" inputmode="numeric"><span class="svto">→</span><input class="in hr" id="svNewB" placeholder="22:00" inputmode="numeric"><button class="btn" data-act="svAdd">${I('plus')}Ajouter</button></div></div></section>`;
 }
