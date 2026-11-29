@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=DM+Serif+Display&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/morphdom@2.7.4/dist/morphdom-umd.min.js"></script>
+<script src="carte-papier/textes.js"></script>
 <style>
 :root{
   --bg:#f5f3ef; --card:#fff; --soft:#f1eee8; --ink:#16181d; --mut:#6b7080; --line:#ece8e0;
@@ -498,7 +499,7 @@ body.has-vz .toast{bottom:84px}
 
 /* aperçus réels (iframes du moteur) */
 .pv-frame{border:0;display:block;background:transparent;width:100%}
-.pv-a4{aspect-ratio:794/1123}.pv-gb{aspect-ratio:1/1.663}.pv-st{aspect-ratio:9/16}.pv-po{aspect-ratio:4/5}
+.pv-a4{aspect-ratio:794/1123}.cpw{font-size:13px;font-weight:600;color:var(--mut);text-align:center;margin-top:10px}.cpw.bad{color:#C62828}.pv-gb{aspect-ratio:1/1.663}.pv-st{aspect-ratio:9/16}.pv-po{aspect-ratio:4/5}
 .pvs{display:grid;gap:20px;justify-items:center;width:100%}
 .pvs.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .pvs .pv-wrap{width:100%;max-width:520px}
@@ -1822,6 +1823,7 @@ async function eng(){
 // Remplit des iframes d'aperçu (data-prev=kind, data-i=index) — appelé après chaque rendu.
 let prevSeq=0;
 async function fillPreviews(){
+  cpPost();
   const frames=[...document.querySelectorAll('iframe[data-prev]')];
   if(!frames.length) return;
   const seq=++prevSeq;
@@ -1843,6 +1845,15 @@ let prevT=null; function refreshPreviews(){ clearTimeout(prevT); prevT=setTimeou
 
 // ── exports ──
 async function doPrint(){
+  // Par défaut : la carte papier sur mesure. La carte classique seulement si on l'a choisie dans Impression.
+  if(!UI.cpClassic){
+    const fmt=UI.cpFmt||'a4', win=window.open(cpUrl('&fmt='+fmt),'_blank');
+    if(!win){ toast('⚠ Le navigateur a bloqué la fenêtre : autorisez les pop-ups'); return; }
+    const data=JSON.parse(JSON.stringify(DATA)); let sent=false;
+    const send=()=>{ if(sent) return; try{ if(!win.cpRender) return; }catch(e){ return; } sent=true; win.postMessage({cp:'data',data,opt:{fmt},print:true},'*'); };
+    win.addEventListener('load',send); const iv=setInterval(()=>{ send(); if(sent||win.closed) clearInterval(iv); },300);
+    return;
+  }
   const win=window.open('','_blank');
   if(!win){ toast('⚠ Le navigateur a bloqué la fenêtre : autorisez les pop-ups'); return; }
   win.document.write('<p style="font-family:sans-serif;padding:20px">Préparation du menu…</p>');
@@ -2406,11 +2417,42 @@ function pageExport(){
   ${r('Instagram','Story 9:16 · Post 4:5',pvFrame('insta',0,'pv-st',{variant:'story'})+pvFrame('insta',0,'pv-po',{variant:'post',over:igOver('post')}),`<span class="two">${btn('Télécharger les stories','share','','data-act="insta" data-v="story"')}${btn('Télécharger les posts','share','w','data-act="insta" data-v="post"')}</span>`,'xinsta','Une image par catégorie, en story (9:16) ou en post (3:4). Police et tailles dans Personnaliser.')}</div>`;
 }
 function pS(){ if(!DATA.pdfStyle) DATA.pdfStyle={}; return DATA.pdfStyle; }
+// ══ Carte papier sur mesure (Drevici) : la carte de la charte, remplie avec les données de la carte ══
+// La page carte-papier.html reçoit DATA (aperçu en direct, impression) ; textes courts propres au papier dans carte-papier/textes.js.
+const CPD=()=>window.CP_DEF||{desc:{},noDesc:[]};
+const cpDesc=it=>it.printDesc!=null?it.printDesc:(CPD().desc[it._pid]!=null?CPD().desc[it._pid]:tr(it.desc));
+const cpNoDesc=t=>t.printNoDesc!=null?!!t.printNoDesc:CPD().noDesc.includes(t.id);
+const cpUrl=extra=>`carte-papier.html?wait=1&slug=${encodeURIComponent(SLUG)}${extra||''}`;
+function cpPost(){ const f=document.getElementById('cpFrame'); if(!f||!f.contentWindow) return;
+  f.contentWindow.postMessage({cp:'data',data:JSON.parse(JSON.stringify(DATA)),opt:{fmt:UI.cpFmt||'a4',fit:true}},'*'); }
+window.addEventListener('message',e=>{ const m=e.data||{}; if(m.cp!=='state') return; const w=document.getElementById('cpWarn'); if(!w) return; const r=m.res||{};
+  w.className='cpw'+(r.overflow?' bad':'');
+  w.textContent=r.overflow?'La carte déborde : retirez un plat ou raccourcissez des descriptions (ou passez en A3).'
+    :r.zoom<1?`Tout tient sur une page : espacements resserrés et texte réduit à ${Math.round(r.zoom*100)} %.`
+    :r.gap<1?'Tout tient sur une page : espacements légèrement resserrés.':'Tout tient sur une page, à la taille prévue.'; });
+function cpHours(){ const s=DATA.schedule||[], J=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
+  const idx=s.map((d,i)=>d.active?i:-1).filter(i=>i>=0); if(!idx.length) return '';
+  const op=idx.map(i=>s[i].open).filter(v=>v!=null), mn=op.length?Math.min(...op)%24:null, h=mn==null?'':Math.floor(mn)+' h'+(mn%1?String(Math.round(mn%1*60)).padStart(2,'0'):'');
+  const days=idx.length===7?'Tous les jours':idx.every((v,k)=>!k||v===idx[k-1]+1)&&idx.length>1?`Du ${J[idx[0]]} au ${J[idx[idx.length-1]]}`:idx.map(i=>J[i]).join(', ').replace(/^./,c=>c.toUpperCase());
+  return days+(h?', dès '+h:''); }
 function pageXprint(){
+  if(UI.cpClassic) return pageXprintClassic();
+  const fmt=UI.cpFmt||'a4', tabs=DATA.tabs.filter(t=>t.visible!==false);
+  const isB=t=>(t.cards||[]).some(c=>isBevCard(c));
+  const cats=tabs.map(t=>`<div class="op"><div><b>${esc(tr(t.label))}</b>${t.printHide?'<small>Absente de la carte imprimée</small>':!isB(t)?`<small>${cpNoDesc(t)?'Sans descriptions':'Avec descriptions'} · <button type="button" class="lk" data-act="cpDesc" data-id="${esc(t.id)}" style="padding:0;font-size:inherit">${cpNoDesc(t)?'les afficher':'les retirer'}</button></small>`:''}</div>${tgl(!t.printHide,'cpTab',`data-id="${esc(t.id)}"`)}</div>`).join('');
+  return mtop('Tableau de bord','dash')+crumb([['Ma carte','carte'],['Impression']])+ph('Impression','Votre carte Drevici · aperçu en direct',btn('Imprimer','share','','data-act="print"'))+
+  `<div class="xsplit"><div class="stage p"><div class="pvs"><div class="pv-wrap"><iframe id="cpFrame" class="pv-frame pv-a4" src="${cpUrl()}" onload="cpPost()" title="Carte papier"></iframe><div id="cpWarn" class="cpw"></div></div></div></div><aside class="panel">
+   ${card('Format','pres',`<div class="op"><div><b>Taille du papier</b><small>${fmt==='a3'?'A3 : 297 × 420 mm':'A4 : 210 × 297 mm'}</small></div>${segb([['a4','A4'],['a3','A3']],fmt,'cpFmt')}</div>`)}
+   ${card('Catégories imprimées','spe',cats+`<small class="muted2">Un plat se retire du papier seul depuis sa fiche (« Retirer de la carte papier »), et sa description papier s'y écrit aussi.</small>`)}
+   ${card('Horaires en bas de page','edit',`<input class="in" data-bind="pdf.papierHoraires" value="${esc(pS().papierHoraires||'')}" placeholder="Auto : d'après vos horaires">`+`<small class="muted2">Vide : « ${esc(cpHours())} »</small>`)}
+   ${card('Autre modèle','pres',`<p class="lead">La carte classique Beltab, réglable (logo, couleurs, pointillés), reste disponible.</p><button type="button" class="btn w" data-act="cpClassic">Utiliser la carte classique</button>`)}</aside></div>`;
+}
+function pageXprintClassic(){
   const p=pS(), showLogo=p.showLogo!==undefined?p.showLogo:true;
   const pages=[0,1,2,3,4,5].map(i=>`<div class="pv-wrap">${pvFrame('print',i,'pv-a4')}</div>`).join('');
-  return mtop('Tableau de bord','dash')+crumb([['Ma carte','carte'],['Impression']])+ph('Impression','Format A4 · aperçu en direct',btn('Générer le PDF / Imprimer','share','','data-act="print"'))+
+  return mtop('Tableau de bord','dash')+crumb([['Ma carte','carte'],['Impression']])+ph('Impression','Carte classique · A4 · aperçu en direct',btn('Générer le PDF / Imprimer','share','','data-act="print"'))+
   `<div class="xsplit"><div class="stage p"><div class="pvs">${pages}</div></div><aside class="panel">
+   ${card('Modèle','print',`<p class="lead">Vous êtes sur la carte classique Beltab.</p><button type="button" class="btn w" data-act="cpClassic">Revenir à votre carte Drevici</button>`)}
    ${card('Logo','acc',`<div class="lgbox"><div class="lgsw">${(p.logoData||DATA.restaurantLogo)?`<img src="${esc(p.logoData||DATA.restaurantLogo)}" style="max-width:70px;max-height:70px">`:`<div class="dlogo">${esc(initials())}</div>`}</div><div><label class="lk" style="cursor:pointer">Choisir le logo de l'impression<input type="file" accept="image/*" data-act="pdfLogo" hidden></label><br><button class="lk muted" data-act="pdfLogoSite">Reprendre le logo du site</button><small class="muted2">Aperçu sur le papier du menu. Logo invisible ? Prenez une version foncée.</small></div></div>${opt('Afficher le logo',showLogo,'pdfFlag','data-k="showLogo"')}<div class="op"><b>Taille</b>${segb([['petit','Petit'],['moyen','Moyen'],['grand','Grand']],p.logoSize==='discret'?'petit':(p.logoSize||'moyen'),'pdfSet','data-k="logoSize"')}</div>`)}
    ${card('Mise en page','pres',opt('Pointillés entre le plat et le prix',p.showDots!==false,'pdfFlag','data-k="showDots"')+opt('Afficher le symbole €',p.showCurrency!==false,'pdfFlag','data-k="showCurrency"')+opt('Cadre autour de la page',p.showFrame!==false,'pdfFlag','data-k="showFrame"')+opt('Afficher les icônes décoratives',p.showIcons!==false,'pdfFlag','data-k="showIcons"'))}
    ${card('Saut de page par catégorie','spe',DATA.tabs.map(t=>opt(esc(tr(t.label)),!!t.pdfPageBreakBefore,'tabBreak',`data-id="${esc(t.id)}"`)).join(''))}
@@ -2580,16 +2622,18 @@ function pageItem(ti,ci,ix){
   const main=card('',bev?'plats':'edit',
     fIn(bev?'Nom':'Nom',trL(it.name),`${P}.name`,phL(it.name,bev?'Ex : Sancerre blanc':'Nom du plat'),'w')+
     fTa(bev?'Description':'Description',trL(it.desc),`${P}.desc`,phL(it.desc,bev?'Ex : Domaine Vacheron — vif et minéral':'Ex : À la sauce échalote & frites'),'w')+
+    (bev?'':fTa('Description sur la carte papier',cpDesc(it),`${P}.printDesc`,'Vide : rien sous le nom, sur la carte imprimée','w'))+
     `<div class="grp">${price}${phBlock(it,tr(tb.label)||'',path)}</div>`+
     '')+(bev?'':`<section class="list pc plain diet desk"><div class="pb"><div class="grp-t">Informations alimentaires</div>${badgeRow(it,ti,ci,ix)}</div></section>`);
   const mainP=main.replace(/<div class="bh">[\s\S]*?<\/div>/,'').replace('class="list pc"','class="list pc nohd"');
   const acts=`<section class="list pc plain"><div class="pb">`+
 
     row(`<b>Masquer ${bev?'la boisson':'le plat'}</b>`,it.hidden?'Masqué sur le site':'','',tgl(!!it.hidden,'itemVis',`data-p="${path}"`))+
+    row(`<b>Retirer de la carte papier</b>`,it.printHide?'Reste sur le site, absent de la carte imprimée':'','',tgl(!!it.printHide,'itemPaper',`data-p="${path}"`))+
     `<div class="rw del">${UI.delc==='i'+path?`<span class="delc">Supprimer « ${esc(nm)} » ?<button class="btn g" data-act="itemDel" data-p="${path}">Oui</button><button class="btn red" data-act="delNo">Non</button></span>`:`<button class="lk red" data-act="delAsk" data-k="i${path}">Supprimer ${bev?'la boisson':'le plat'}</button>`}</div></div></section>`;
   // Téléphone : options sur une ligne (interrupteurs + corbeille), infos alimentaires repliables
   const nb=BADGES.filter(([k])=>it[k]).map(([,l])=>l);
-  const mopts=`<div class="mopts"><div class="mchip"><span>Masqué</span>${tgl(!!it.hidden,'itemVis',`data-p="${path}"`)}</div><button type="button" class="mtrash" data-act="delAsk" data-k="i${path}" aria-label="Supprimer">${I('trash')}</button></div>`+
+  const mopts=`<div class="mopts"><div class="mchip"><span>Masqué</span>${tgl(!!it.hidden,'itemVis',`data-p="${path}"`)}</div><div class="mchip"><span>Hors papier</span>${tgl(!!it.printHide,'itemPaper',`data-p="${path}"`)}</div><button type="button" class="mtrash" data-act="delAsk" data-k="i${path}" aria-label="Supprimer">${I('trash')}</button></div>`+
     (UI.delc==='i'+path?`<div class="mdel"><span>Supprimer « ${esc(nm)} » ?</span><button class="btn g" data-act="itemDel" data-p="${path}">Oui</button><button class="btn red" data-act="delNo">Non</button></div>`:'')+
     (bev?'':`<div class="mdiet${UI.dietOpen?' open':''}"><button type="button" class="mdiet-h" data-act="dietTog"><b>Informations alimentaires</b><small>${nb.length?nb.length+' sur '+BADGES.length:'Aucune'}</small><span class="chev">›</span></button>${UI.dietOpen?badgeRow(it,ti,ci,ix):''}</div>`);
   const g=it.gallery||[];
@@ -4182,6 +4226,7 @@ function setByBind(path,val){
     if(f==='priceNum'){ it.price=val===''?'':fmtEur(val)+'€'; return; }
     if(['qty1','p1','qty2','p2'].includes(f)){ it[f]=val; dualSync(it); return; }
     if(f==='caption'){ it.caption=val; return; }
+    if(f==='printDesc'){ it.printDesc=val; return; } // carte papier : texte court, vide = rien sur le papier
     if(f==='sz'){ const z=it.sizes[+p[5]]; z[p[6]]=val; if(p[6]==='format'&&BEV_AUTO[val]!=null){ z.cl=BEV_AUTO[val]; z.unit='cl'; UI.needRender=true; } return; }
     return; }
   if(p[0]==='ent'){ const e=entree(); if(p[1]==='b1'||p[1]==='b2'){ e[p[1]][p[2]]=val; return; } if(['dim','btn','logoOpacity'].includes(p[1])){ e[p[1]]=parseInt(val)||0; const b=document.querySelector('.entv-'+p[1]); if(b) b.textContent=e[p[1]]+' %'; return; } e[p[1]]=val; return; }
@@ -4413,6 +4458,11 @@ document.addEventListener('click',async e=>{
     case 'tabDel': { const t=DATA.tabs[+d.ti]; DATA.pinnedDishes=(DATA.pinnedDishes||[]).filter(x=>x.tabId!==t.id); DATA.tabs.splice(+d.ti,1); UI.delc=null; touch(true); go('carte'); break; }
     case 'itemAdd': { const c=DATA.tabs[+d.ti].cards[+d.ci], arr=itemsOf(c); arr.push(isBevCard(c)?{name:{fr:''},desc:{fr:''},price:'',sizes:[],img:'',gallery:[],caption:''}:{_pid:newPid(),name:{fr:''},desc:{fr:''},price:'',img:'',gallery:[],caption:''}); touch(true); go(`carte/${d.ti}/${d.ci}/${arr.length-1}`); break; }
     case 'itemMove': { e.preventDefault(); e.stopPropagation(); const arr=itemsOf(DATA.tabs[+d.ti].cards[+d.ci]), i=+d.ix, j=i+(+d.d); if(j>=0&&j<arr.length){ [arr[i],arr[j]]=[arr[j],arr[i]]; touch(true);} break; }
+    case 'itemPaper': { const {it}=itemAt(d.p); if(it.printHide) delete it.printHide; else it.printHide=true; touch(true); break; }
+    case 'cpTab': { const t=DATA.tabs.find(x=>x.id===d.id); if(t.printHide) delete t.printHide; else t.printHide=true; touch(true); break; }
+    case 'cpDesc': { const t=DATA.tabs.find(x=>x.id===d.id); t.printNoDesc=!cpNoDesc(t); touch(true); break; }
+    case 'cpFmt': UI.cpFmt=d.v; render(); break;
+    case 'cpClassic': UI.cpClassic=!UI.cpClassic; render(); break;
     case 'itemVis': { const {it}=itemAt(d.p); if(it.hidden) delete it.hidden; else { it.hidden=true; UI.info='hide'; } touch(true); break; }
     case 'dietTog': UI.dietOpen=!UI.dietOpen; render(); break;
     case 'itemDel': { const x=itemAt(d.p); if(x.it._pid) DATA.pinnedDishes=(DATA.pinnedDishes||[]).filter(q=>q.pid!==x.it._pid); x.arr.splice(x.ix,1); UI.delc=null; touch(true); go('carte/'+x.ti); break; }
