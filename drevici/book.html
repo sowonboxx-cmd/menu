@@ -685,11 +685,18 @@ let SERVICES = [];
 async function loadSpaces() {
   if (!supabaseClient) return;
   try {
-    const { data, error } = await supabaseClient
+    // ferme_du / ferme_au : période où l'espace est fermé (terrasse l'hiver). Colonnes ajoutées le 28/11/2026
+    // (sql/espaces-fermeture.sql) : si elles n'existent pas encore, on relit sans elles.
+    let { data, error } = await supabaseClient
+      .from('restaurant_spaces')
+      .select('id,name,ferme_du,ferme_au')
+      .eq('client_slug', READ_SLUG)
+      .order('sort_order', { ascending: true });
+    if (error) ({ data, error } = await supabaseClient
       .from('restaurant_spaces')
       .select('id,name')
       .eq('client_slug', READ_SLUG)
-      .order('sort_order', { ascending: true });
+      .order('sort_order', { ascending: true }));
     if (error) throw error;
     // A configured-but-empty list is a valid choice (a restaurant that
     // removed every option because they don't want this step to show
@@ -740,6 +747,13 @@ async function loadServices() {
 // chosen. Gated now: shows a "select these first" message until ready.
 // Once ready, it stays an optional step (picking one, or using "Peu
 // importe", are both valid ways to move on).
+// Espace fermé ce jour-là (ferme_du ≤ date ≤ ferme_au ; sans ferme_au, fermé jusqu'à nouvel ordre) : il n'est pas proposé.
+function spaceClosedOn(row, dateIso) { return !!(row && row.ferme_du && dateIso && dateIso >= row.ferme_du && (!row.ferme_au || dateIso <= row.ferme_au)); }
+function openSpaces() {
+  if (!S.date || !SPACE_ROWS.length) return SPACES;
+  const d = toIso(S.date);
+  return SPACES.filter(n => !spaceClosedOn(SPACE_ROWS.find(r => r.name === n), d));
+}
 function renderEspacePanel() {
   const grid = document.getElementById('spaceGrid');
   const title = document.getElementById('espaceTitle');
@@ -753,7 +767,9 @@ function renderEspacePanel() {
   skip.classList.toggle('hidden', !ready);
   if (!ready) return;
   grid.innerHTML = '';
-  SPACES.forEach(name => {
+  const open = openSpaces();
+  if (S.space && !open.includes(S.space)) { S.space = null; updateSegLabels(); renderRecapPanel(); }
+  open.forEach(name => {
     const btn = document.createElement('button');
     btn.className = 'space-btn';
     btn.textContent = name;
@@ -807,7 +823,8 @@ function planSvg() {
   const spName = id => { const r = SPACE_ROWS.find(x => x.id === id); return r ? r.name : ''; };
   const shortSp = (nm, room) => { nm = String(nm || ''); const rn = String((room && room.name) || '').trim(); if (!rn) return nm; const lo = nm.toLowerCase(), rl = rn.toLowerCase(); if (lo === rl) return ''; let r = lo.startsWith(rl) ? nm.slice(rn.length) : nm; r = r.replace(/^[\s\-–·:]+/, '').replace(/^\((.*)\)$/, '$1').trim(); return r ? r.charAt(0).toUpperCase() + r.slice(1) : ''; };
   const its = [];
-  TABLES.forEach(row => { const p = L.pos && L.pos[row.id]; if (!p) return; const md = p.model && MD(p.model), r4 = (((+p.rot || 0) % 4) + 4) % 4, rot = r4 % 2, sc = p.sc || 1;
+  const dIso = S.date ? toIso(S.date) : '';
+  TABLES.forEach(row => { const p = L.pos && L.pos[row.id]; if (!p) return; if (spaceClosedOn(SPACE_ROWS.find(x => x.id === row.space_id), dIso)) return; const md = p.model && MD(p.model), r4 = (((+p.rot || 0) % 4) + 4) % 4, rot = r4 % 2, sc = p.sc || 1;
     const t = { id: row.id, name: row.name, seats: +row.seats || 1, sp: row.space_id, x: p.x, y: p.y, r4, rot, side: p.side, units: p.units || 1, flip: p.flip, seat: md && md.seat, shape: md && md.shape, color: md && md.color };
     if (md && md.round) { t.round = 1; t.w = t.h = md.w * sc; }
     else if (md) { const Ln = md.w * t.units * sc * (p.fx || 1), Hh = md.h * sc * (p.fy || 1); t.w = rot ? Hh : Ln; t.h = rot ? Ln : Hh; }
@@ -921,6 +938,7 @@ function renderCal() {
 function chMo(dir) { curM += dir; if (curM > 11) { curM = 0; curY++; } if (curM < 0) { curM = 11; curY--; } renderCal(); }
 function pickDate(d, el) {
   S.date = d;
+  if (S.space && !openSpaces().includes(S.space)) S.space = null; // espace fermé ce jour-là (terrasse l'hiver)
   document.querySelectorAll('.cal-d').forEach(b => b.classList.remove('sel'));
   el.classList.add('sel');
   updateSegLabels();

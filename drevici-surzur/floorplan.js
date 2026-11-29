@@ -166,7 +166,7 @@ function placeIn(t,its){ const others=its.filter(o=>o.id!==t.id), boxes=others.m
   for(let y=r.y+HDR+ZL+ZP+20;y+t.h<r.y+r.h-30;y+=24) for(let x=r.x+40;x+t.w<r.x+r.w-30;x+=24) if(free(x,y,r)) return {x:snap(x),y:snap(y)};
   return {x:snap(r.x+r.w/2-t.w/2),y:snap(r.y+r.h*.5)}; }
 // Pièces toujours alignées : même trait du haut, côte à côte de gauche à droite (ordre = position horizontale).
-function pack(anchor){ if(!L.rooms.length||L.free) return;   // L.free : plan dessiné à la main (Surzur), on ne range rien const its=items(), TOP=Math.min(...L.rooms.map(r=>r.y)), GAP=36;
+function pack(anchor){ if(!L.rooms.length||L.free) return;   /* L.free : plan dessiné à la main (Surzur), on ne range rien */ const its=items(), TOP=Math.min(...L.rooms.map(r=>r.y)), GAP=36;
   const rs=L.rooms.slice().sort((a,b)=>(a.x+a.w/2)-(b.x+b.w/2));
   const kids=new Map(rs.map(r=>[r,{t:its.filter(t=>{ const b=fbox(t); return roomOf(b.x+b.w/2,b.y+b.h/2)===r; }).map(t=>L.pos[t.id]),d:L.deco.filter(d=>{ const b=bbox(d); return roomOf(b.x+b.w/2,b.y+b.h/2)===r; })}]));
   let x=anchor!=null?anchor:Math.min(...L.rooms.map(r=>r.x)); const mv=[]; rs.forEach(r=>{ mv.push([r,x-r.x,TOP-r.y]); x+=r.w+GAP; });
