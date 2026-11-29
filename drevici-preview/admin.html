@@ -4108,8 +4108,15 @@ function render(){
   const y=scrollY;
   MBACK=null;
   if(!(PG==='carte'&&(ARG==='voix'||/^\d/.test(ARG||'')))) VZ.lastItems=[];
+  // Retour d'un plat : vers « Ma carte à la voix » si on en vient (et à la même hauteur), sinon vers sa catégorie (Will, 29/11/2026).
+  const route=PG+'/'+(ARG||''), isItem=PG==='carte'&&/^\d+\/\d+\/\d+$/.test(ARG||''), prevR=UI._lastRoute||'';
+  if(isItem){ if(prevR==='carte/voix') UI.itemBack='carte/voix'; else if(!/^carte\/\d+\/\d+\/\d+$/.test(prevR)) UI.itemBack=null; }
+  if(prevR==='carte/voix'&&route!=='carte/voix') UI.vlY=scrollY;
+  const vlBack=route==='carte/voix'&&/^carte\/\d+\/\d+\/\d+$/.test(prevR);
+  UI._lastRoute=route;
   { const onR=PG==='resa'&&!ARG; if(onR&&UI._lastPg!=='resa') r10Live(); UI._lastPg=onR?'resa':PG; }
   let html=PG==='tuner'?`<div class="v2">${fn()}</div>`:`<div class="v2"><div class="shell">${side()}<div class="main">${trialBar()}${fn()}</div></div></div>`;
+  if(isItem&&UI.itemBack) MBACK=UI.itemBack;
   if(PG!=='tuner') html=html.replace('<div class="v2">','<div class="v2">'+topBar());
   html=levelOneCrumb(html);
   if(html.indexOf('class="crb"')>=0){ const f=DATA.restoFont?`'${String(DATA.restoFont).replace(/'/g,'')}',Inter,sans-serif`:'Inter,sans-serif'; html=html.replace('<div class="crb"',`<a class="rname" href="#/dash" style="font-family:${f};--rn:${/^#[0-9a-f]{3,8}$/i.test((DATA.brandColors||{}).primary||'')?DATA.brandColors.primary:'#10285e'}">${esc(DATA.restaurantName||'Mon restaurant')}</a><div class="crb"`); }
@@ -4130,6 +4137,7 @@ function render(){
     scrollTo(0,y);
   }
   refreshPreviews(); hideLocked(); fvCenter(); if(document.getElementById('vgFrame')) vignSoon(); document.body.classList.toggle('fv-on',(PG==='formule'&&!!ARG)||PG==='mdj'); document.body.classList.toggle('vl-on',PG==='carte'&&ARG==='voix'); document.body.classList.toggle('vz-off',!vzHere());
+  if(vlBack&&UI.vlY) requestAnimationFrame(()=>scrollTo(0,UI.vlY));
   if(window.FP&&PG==='resa'&&ARG==='esp'&&can('floorplan')) FP.sync();
   if(UI.tbw&&UI.tbw.step===4&&PG==='resa'&&ARG==='boost'){ const cv=document.getElementById('tbCanvas'), W=UI.tbw, k=[W.photo,W.title,W.detail,W.date,W.deadline,W.sv].join('|'); if(cv&&cv.dataset.k!==k){ cv.dataset.k=k; tbDraw(); } }
 }
