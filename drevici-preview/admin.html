@@ -2593,6 +2593,11 @@ async function rcCounts(){ const n=new Date(); n.setHours(12,0,0,0); const w0=ne
 function dayClosed(d){ const sc=DATA&&DATA.schedule; if(!Array.isArray(sc)||sc.length<7) return false;
   const day=sc[(new Date(d+'T12:00:00').getDay()+6)%7]; if(!day) return false; if(day.active===false) return true;
   return !((day.services||[]).some(p=>p&&p.open!=null&&p.open!=='')||day.open!=null); }
+// En arrivant sur Réservations : aujourd'hui, ou le prochain jour ouvert (dimanche fermé → mardi, semaine suivante) (Will, 29/11/2026).
+function r10Live(){ const n=new Date(); n.setHours(12,0,0,0); let d=new Date(n);
+  for(let k=0;k<60&&dayClosed(iso(d));k++) d.setDate(d.getDate()+1);
+  const mon=x=>{ const m=new Date(x); m.setDate(m.getDate()-((m.getDay()+6)%7)); return m; };
+  UI.rview='wk'; UI.rday=iso(d); UI.rwk=Math.round((mon(d)-mon(n))/(7*864e5)); UI.rmo=(d.getFullYear()-n.getFullYear())*12+d.getMonth()-n.getMonth(); }
 function rcRange(){ const v=UI.rview||'av', n=new Date(); n.setHours(12,0,0,0);
   if(v==='wk'){ const a=new Date(n); a.setDate(a.getDate()-((a.getDay()+6)%7)+7*(UI.rwk||0)); const b=new Date(a); b.setDate(b.getDate()+6); return [iso(a),iso(b)]; }
   const a=new Date(n.getFullYear(),n.getMonth()+(UI.rmo||0),1,12), b=new Date(a.getFullYear(),a.getMonth()+1,0,12); return [iso(a),iso(b)]; }
@@ -4054,6 +4059,7 @@ function render(){
   const focus=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.bind:null;
   const y=scrollY;
   MBACK=null;
+  { const onR=PG==='resa'&&!ARG; if(onR&&UI._lastPg!=='resa') r10Live(); UI._lastPg=onR?'resa':PG; }
   let html=PG==='tuner'?`<div class="v2">${fn()}</div>`:`<div class="v2"><div class="shell">${side()}<div class="main">${trialBar()}${fn()}</div></div></div>`;
   if(PG!=='tuner') html=html.replace('<div class="v2">','<div class="v2">'+topBar());
   html=levelOneCrumb(html);
