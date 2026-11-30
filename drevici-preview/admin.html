@@ -1631,6 +1631,8 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 .ml-big{border-radius:18px;overflow:hidden;background:#f0ede7;aspect-ratio:4/5;max-height:62vh;margin:0 auto}.ml-big img,.ml-big video{width:100%;height:100%;object-fit:cover;display:block}
 .ml-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--mut,#6b7280);text-align:center;padding:20px}.ml-empty svg{width:40px;height:40px}.ml-empty b{color:var(--ink,#16181d)}
 .ml-ths{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.ml-th{position:relative;width:70px;height:70px;border-radius:12px;overflow:hidden;border:0;padding:0;cursor:pointer;background:#ddd}.ml-th img,.ml-th video{width:100%;height:100%;object-fit:cover;display:block}.ml-th.on{box-shadow:0 0 0 3px #10285e}.ml-th i{position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.3)}.ml-th i svg{width:22px;height:22px}
+.ml-th em{position:absolute;right:4px;bottom:4px;font:700 10px/1 inherit;font-style:normal;background:#1f8f45;color:#fff;border-radius:6px;padding:3px 5px}
+.ml-hist{margin:10px 0 0;font-size:13px;font-weight:600;color:var(--mut,#6b7280)}.ml-hist.on{color:#8a5a00;background:#fff6d6;border-radius:10px;padding:8px 11px;display:inline-block}
 .ml-note{font-size:13px;color:var(--mut,#6b7280);line-height:1.45;margin:10px 0 0}
 .ml-side{display:grid;gap:12px}.ml-box{background:var(--card,#fff);border-radius:16px;padding:14px;display:grid;gap:10px}.ml-box>b{font-size:15px}
 .ml-ups{display:grid;gap:8px}.ml-up{display:flex!important;align-items:center;justify-content:center;gap:8px;cursor:pointer}.ml-up svg,.ml-go svg,.ml-box .btn svg{width:18px;height:18px}
@@ -3759,7 +3761,12 @@ const mlGet=(it,s)=>s==='main'?(it.img||''):((it.gallery||[])[+s.slice(1)]||'');
 const mlPrice=it=>it.priceType==='dual'?`les ${it.qty1||'?'} : ${it.p1||'?'} € · les ${it.qty2||'?'} : ${it.p2||'?'} €`:priceLabel(it);
 const mlPhotos=it=>ML_SLOTS.map(s=>({s,u:mlGet(it,s)})).filter(x=>x.u);
 function mlDishes(){ const out=[]; (DATA.tabs||[]).forEach((t,ti)=>(t.cards||[]).forEach((c,ci)=>itemsOf(c).forEach((it,ix)=>{ const n=tr(it.name); if(!n) return; out.push({p:ti+'.'+ci+'.'+ix,ti,cat:tr(t.label)||'',sub:tr(c.label)||'',n,it}); }))); return out; }
-function mlCount(it){ const n=mlPhotos(it).length; return (n?n+' photo'+(n>1?'s':''):'Pas encore de photo')+(it.video?' · 1 vidéo':''); }
+// Historique : chaque photo ou vidéo publiée garde le nombre de fois et les dates (DATA.mediaLog[url] = [{d,f}]), pour éviter les doublons.
+const mlLog=u=>((DATA.mediaLog||{})[u]||[]);
+const mlD=d=>new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+function mlHist(u){ const L=mlLog(u); if(!L.length) return 'Jamais publiée'; const t=L[L.length-1]; return `Publiée ${L.length} fois · la dernière le ${mlD(t.d)} (${t.f==='post'?'post':t.f==='reel'?'reel':'story'})`; }
+function mlMark(u,f){ if(!u) return; DATA.mediaLog=DATA.mediaLog||{}; const L=DATA.mediaLog[u]||(DATA.mediaLog[u]=[]); L.push({d:todayIso(),f}); if(L.length>50) L.splice(0,L.length-50); touch(false); }
+function mlCount(it){ const n=mlPhotos(it).length; const k=mlPhotos(it).concat(it.video?[{u:it.video}]:[]).reduce((a,x)=>a+mlLog(x.u).length,0); return (n?n+' photo'+(n>1?'s':''):'Pas encore de photo')+(it.video?' · 1 vidéo':'')+(k?' · publié '+k+' fois':''); }
 function pageMedia(){
   const S=mlS();
   if(S.step>1&&S.p){ try{ if(!itemAt(S.p).it) S.step=1; }catch(e){ S.step=1; } }
@@ -3779,11 +3786,11 @@ function pageMedia(){
   if(S.step===2){
     const full=phs.length>=ML_MAX;
     const big=!cur?`<div class="ml-big ml-empty">${mli('img')}<b>Pas encore de photo</b><small>Prenez-en une : elle est améliorée et allégée toute seule.</small></div>`:cur.v?`<div class="ml-big"><video src="${esc(cur.v)}" muted playsinline loop autoplay></video></div>`:`<div class="ml-big"><img src="${esc(cur.u)}" alt=""></div>`;
-    const th=phs.map(x=>`<button type="button" class="ml-th${S.m===x.s?' on':''}" data-act="mlPick" data-v="${x.s}"><img src="${esc(x.u)}" alt=""></button>`).join('')+(it.video?`<button type="button" class="ml-th${S.m==='v'?' on':''}" data-act="mlPick" data-v="v"><video src="${esc(it.video)}" muted playsinline preload="metadata"></video><i>${mli('vid')}</i></button>`:'');
+    const th=phs.map(x=>`<button type="button" class="ml-th${S.m===x.s?' on':''}" data-act="mlPick" data-v="${x.s}"><img src="${esc(x.u)}" alt="">${mlLog(x.u).length?`<em>${mlLog(x.u).length}×</em>`:''}</button>`).join('')+(it.video?`<button type="button" class="ml-th${S.m==='v'?' on':''}" data-act="mlPick" data-v="v"><video src="${esc(it.video)}" muted playsinline preload="metadata"></video><i>${mli('vid')}</i>${mlLog(it.video).length?`<em>${mlLog(it.video).length}×</em>`:''}</button>`:'');
     const rep=S.rep?`<div class="ml-rep"><b>3 photos déjà : laquelle remplacer ?</b><div class="ml-ths">${phs.map(x=>`<button type="button" class="ml-th" data-act="mlRep" data-v="${x.s}"><img src="${esc(x.u)}" alt=""></button>`).join('')}</div><button type="button" class="btn w" data-act="mlRepNo">Garder les 3, ne pas ajouter</button></div>`:'';
     const up=(k,ic,l,acc,cap)=>`<label class="btn w ml-up">${mli(ic)}${l}<input type="file" accept="${acc}"${cap?' capture="environment"':''} hidden data-act="mlUp" data-k="${k}"></label>`;
     return head+ph(esc(nm),`${phs.length} photo${phs.length>1?'s':''} (3 au plus) · ${it.video?'1 vidéo':'pas de vidéo'}`,`<button type="button" class="btn w" data-act="mlBack">Tous les plats</button>`)+
-      `<div class="ml-2"><div>${big}<div class="ml-ths">${th}</div><p class="ml-note">3 photos et 1 vidéo par plat, pas plus : vous choisissez vite. ${full?'Une nouvelle photo en remplace une.':''}</p></div>
+      `<div class="ml-2"><div>${big}<div class="ml-ths">${th}</div>${cur?`<p class="ml-hist${mlLog(cur.v||cur.u).length?' on':''}">${esc(mlHist(cur.v||cur.u))}</p>`:''}<p class="ml-note">3 photos et 1 vidéo par plat, pas plus : vous choisissez vite. ${full?'Une nouvelle photo en remplace une.':''}</p></div>
       <div class="ml-side">${rep}
         <div class="ml-box"><b>Ajouter</b><div class="ml-ups">${up('cam','cam','Prendre une photo','image/*',true)}${up('lib','img','Depuis la galerie','image/*',false)}${can('videos')?up('vid','vid',it.video?'Remplacer la vidéo':'Ajouter une vidéo','video/*',false):''}</div>
         <label class="ml-enh"><input type="checkbox" data-act="mlEnh" ${S.enh?'checked':''}><span><b>Améliorer la photo</b><small>Lumière, couleurs et cadrage au format Instagram. La photo est aussi allégée (quelques centaines de Ko).</small></span></label></div>
@@ -3869,6 +3876,7 @@ async function mlFile(f,k){
   const slot=ML_SLOTS.find(s=>!mlGet(it,s)); await mlSave(it,slot,b,f.size);
 }
 async function mlSave(it,slot,b,was){ const S=mlS(); toast('Envoi : '+mlKo(was)+' → '+mlKo(b.size)); const url=await mlSend(b); if(!url) return; mlPut(it,slot,url); S.m=slot; S.rep=null; touch(true); toast('Photo ajoutée · '+mlKo(b.size)+' au lieu de '+mlKo(was)); }
+function mlSrc(){ const S=mlS(), {it}=itemAt(S.p); return S.m==='v'?it.video:mlGet(it,S.m); }
 async function mlAct(a,d,el){
   const S=mlS();
   if(a==='mlEnh'){ S.enh=el.checked; return; }
@@ -3885,8 +3893,8 @@ async function mlAct(a,d,el){
   if(a==='mlCopy'){ const v=d.k==='link'?SITE_URL+'book':((document.getElementById('mlCap')||{}).value||S.cap); try{ await navigator.clipboard.writeText(v); toast(d.k==='link'?'Lien copié':'Texte copié'); }catch(e){ toast('Copie impossible : sélectionnez le texte'); } return; }
   if(a==='mlShare'){ const f=S.file; if(!f) return; const cap=(document.getElementById('mlCap')||{}).value||S.cap;
     try{ navigator.clipboard.writeText(cap).catch(()=>{}); }catch(e){}
-    if(navigator.canShare&&navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f]}); toast('Texte copié : collez-le dans Instagram'); return; }catch(e){ if(e&&e.name==='AbortError') return; } }
-    const u=URL.createObjectURL(f), l=document.createElement('a'); l.href=u; l.download=f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); toast('Image téléchargée, texte copié'); return; }
+    if(navigator.canShare&&navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f]}); mlMark(mlSrc(),S.m==='v'?'reel':S.fmt); toast('Texte copié : collez-le dans Instagram'); return; }catch(e){ if(e&&e.name==='AbortError') return; } }
+    const u=URL.createObjectURL(f), l=document.createElement('a'); l.href=u; l.download=f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); mlMark(mlSrc(),S.m==='v'?'reel':S.fmt); toast('Image téléchargée, texte copié'); return; }
 }
 
 const PAGES={modele:pageModele,fnew:pageFnew,fmod:pageFmod,modeles:pageModeles,fedit:pageFormuleEdit,fsec:pageFormuleSec,mdjedit:pageMdjEdit,evolution:pageEvolution,equipe:pageEquipe,compte:pageCompte,messages:pageMessages,dash,resa:pageResa,carte:pageCarte,menus:pageMenus,mdj:pageMdj,formule:pageFormule,tuner:pageTuner,export:pageExport,xprint:pageXprint,xgbiz:pageXgbiz,xinsta:pageXinsta,xcol:pageXcol,comm:pageComm,stats:pageStats,etab:pageEtab,site:pageSite,app:pageApp,secu:pageSecu,clients:pageClients,emails:pageEmails,media:pageMedia};
