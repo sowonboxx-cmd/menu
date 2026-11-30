@@ -4013,6 +4013,68 @@ function vzStopRec(send){ const R=vzRec; if(!R){ VZ.listening=false; vzDraw(); r
 function vzFreeRec(R){ try{ R.stream.getTracks().forEach(t=>t.stop()); }catch(e){} try{ if(R.ac) R.ac.close().catch(()=>{}); }catch(e){} }
 function vzBars(lv){ const b=document.querySelectorAll('#vzSheet .vz-bars i'); const k=[.55,.85,1,.85,.55]; b.forEach((x,i)=>{ x.style.transform='scaleY('+(0.15+0.85*Math.min(1,lv*k[i]*(0.8+Math.random()*0.4)))+')'; }); }
 function vzSetState(){ const p=document.getElementById('vzState'); if(p) p.textContent=vzStateTxt(); }
+// ── Bloquer ou rouvrir un jour à la voix ──
+// « Bloque le 2 », « Ferme le 24 décembre pour le réveillon », « Privatisation samedi », « Bloque du 24 au 26 », « Rouvre le 2 ».
+// On montre les jours trouvés, on valide, c'est écrit dans blocked_dates (la même table que le bouton Bloquer).
+const VZ_MOIS=['janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre'];
+const VZ_JOURS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+function vzBlkParse(txt){
+  const t=' '+vzNorm(txt).replace(/\b1er\b/g,'1').replace(/\bpremier\b/g,'1')+' ';
+  const un=/ (debloque\w*|rouvr\w*|reouvr\w*|rouvert\w*) /.test(t);
+  const bl=/ (bloque\w*|bloquez|privatis\w*|ferme|fermes|fermez|fermer|fermeture|complet\w*|privee) /.test(t);
+  if(!un&&!bl) return null;
+  const now=new Date(); now.setHours(12,0,0,0); const today=iso(now), out=new Set();
+  const mk=(y,m,d)=>{ const x=new Date(y,m,d,12); return x.getMonth()===m?x:null; };
+  const resolve=(d,m)=>{ let x;
+    if(m!=null){ x=mk(now.getFullYear(),m,d); if(x&&iso(x)<today) x=mk(now.getFullYear()+1,m,d); }
+    else { x=mk(now.getFullYear(),now.getMonth(),d); if(!x||iso(x)<today){ const n=new Date(now.getFullYear(),now.getMonth()+1,1,12); x=mk(n.getFullYear(),n.getMonth(),d); } }
+    return x; };
+  const mo=w=>{ if(w==null) return null; const i=VZ_MOIS.indexOf(w); if(i>=0) return i; const n=+w; return n>=1&&n<=12?n-1:null; };
+  const add=x=>{ if(x&&iso(x)>=today) out.add(iso(x)); };
+  const plus=n=>{ const x=new Date(now); x.setDate(x.getDate()+n); return x; };
+  if(/ (aujourd hui|ce soir|ce midi|ce jour) /.test(t)) add(now);
+  if(/ apres demain /.test(t)) add(plus(2)); else if(/ demain /.test(t)) add(plus(1));
+  VZ_JOURS.forEach((j,i)=>{ const m=t.match(new RegExp(' '+j+'( prochain)? ')); if(!m) return; const after=t.slice(t.indexOf(m[0])+m[0].length); if(/^\d/.test(after)) return; let k=(i-now.getDay()+7)%7; if(m[1]&&k===0) k=7; add(plus(k)); });
+  const M='(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|\\d{1,2}(?= ))';
+  // plages : « du 24 au 26 décembre »
+  const rg=new RegExp(' du (\\d{1,2})(?: '+M+')? au (\\d{1,2})(?: '+M+')? ','g'); let m, used=t;
+  while((m=rg.exec(t))){ const a=resolve(+m[1],mo(m[2]??m[4])), b=resolve(+m[3],mo(m[4]??m[2])); if(a&&b&&b>=a){ for(let x=new Date(a),k=0;x<=b&&k<31;x.setDate(x.getDate()+1),k++) add(new Date(x)); } used=used.replace(m[0],' '); }
+  // jours : « le 2 », « le 24 décembre », « samedi 12 », « le 3 et le 4 »
+  const one=new RegExp(' (?:le|et|ce|au|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) (\\d{1,2})(?: '+M+')?(?= )','g');
+  while((m=one.exec(used))) add(resolve(+m[1],mo(m[2])));
+  const nm=new RegExp(' (\\d{1,2}) (janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)(?= )','g');
+  while((m=nm.exec(used))) add(resolve(+m[1],mo(m[2])));
+  let why='';
+  if(!un){ if(/privatis/.test(t)) why='Privatisation'; else if(/ (travaux|maintenance|panne) /.test(t)) why='Maintenance'; else if(/approvisionnement|livraison/.test(t)) why='Problème d’approvisionnement';
+    else { const p=String(txt).match(/\bpour\s+(?:(?:le|la|les|l['’]|un|une|des)\s*)?([^,.;!?]{3,40})/i); if(p&&!/\d/.test(p[1])) why=(p[1].trim().charAt(0).toUpperCase()+p[1].trim().slice(1)); else if(/ (conge\w*|vacances|fermeture|ferme|fermez|fermer) /.test(t)) why='Fermeture exceptionnelle'; } }
+  return {mode:un?'un':'bl',days:[...out].sort().slice(0,31),why};
+}
+async function vzBlkPrep(B){
+  const rows=[]; let blk=[], cnt={};
+  if(B.days.length){ const a=B.days[0], b=B.days[B.days.length-1];
+    try{ const [r1,r2]=await Promise.all([sb.from('blocked_dates').select('date_iso').eq('client_slug',RESA_SLUG).gte('date_iso',a).lte('date_iso',b),
+      sb.from('restaurant_reservations').select('date_iso,status').eq('client_slug',RESA_SLUG).gte('date_iso',a).lte('date_iso',b).limit(5000)]);
+      blk=(r1.data||[]).map(x=>x.date_iso); (r2.data||[]).filter(x=>(x.status||'confirmed')==='confirmed').forEach(x=>cnt[x.date_iso]=(cnt[x.date_iso]||0)+1); }catch(e){} }
+  B.days.forEach(d=>{ const on=blk.includes(d), lab=(x=>x.charAt(0).toUpperCase()+x.slice(1))(new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}));
+    rows.push({d,lab,on,todo:B.mode==='bl'?!on:on,n:cnt[d]||0}); });
+  VZ.res={blk:{mode:B.mode,why:B.why,rows},dit:VZ.text,ch:[]};
+}
+async function vzBlkApply(){
+  const B=VZ.res.blk, todo=B.rows.filter(x=>x.todo); if(!todo.length) return; VZ.busy=true; vzDraw(); const ok=[];
+  for(const x of todo){ let r=B.mode==='bl'?await sb.from('blocked_dates').insert({client_slug:RESA_SLUG,date_iso:x.d,reason:B.why||null}):await sb.from('blocked_dates').delete().eq('client_slug',RESA_SLUG).eq('date_iso',x.d);
+    if(B.mode==='bl'&&r.error&&/reason/i.test(r.error.message||'')) r=await sb.from('blocked_dates').insert({client_slug:RESA_SLUG,date_iso:x.d});
+    if(r.error){ VZ.err='Impossible pour le '+x.lab.toLowerCase()+' : '+r.error.message; continue; } ok.push(x.d);
+    if(B.mode==='bl'){ if(!RC.blk.includes(x.d)) RC.blk.push(x.d); RC.why=RC.why||{}; RC.why[x.d]=B.why||''; if(!BLOCKED.some(b=>b.date_iso===x.d)) BLOCKED=[...BLOCKED,{date_iso:x.d}]; }
+    else { RC.blk=RC.blk.filter(d=>d!==x.d); BLOCKED=BLOCKED.filter(b=>b.date_iso!==x.d); } }
+  VZ.busy=false;
+  if(ok.length){ const n=ok.length, one=todo.find(x=>x.d===ok[0]).lab.toLowerCase();
+    VZ.done={n,blk:{mode:B.mode,days:ok,why:B.why},msg:B.mode==='bl'?(n>1?n+' jours bloqués':'Le '+one+' est bloqué')+(B.why?' · '+B.why:'')+'. Plus de réservation en ligne.':(n>1?n+' jours rouverts':'Le '+one+' est rouvert')+' aux réservations en ligne.'};
+    VZ.res=null; VZ.text=''; }
+  vzDraw(); if(PG==='resa') render();
+}
+async function vzBlkUndo(){ const D=VZ.done.blk; for(const d of D.days){ if(D.mode==='bl'){ await sb.from('blocked_dates').delete().eq('client_slug',RESA_SLUG).eq('date_iso',d); RC.blk=RC.blk.filter(x=>x!==d); BLOCKED=BLOCKED.filter(b=>b.date_iso!==d); }
+    else { await sb.from('blocked_dates').insert({client_slug:RESA_SLUG,date_iso:d}); if(!RC.blk.includes(d)) RC.blk.push(d); BLOCKED=[...BLOCKED,{date_iso:d}]; } }
+  VZ.done=null; VZ.open=false; vzDraw(); if(PG==='resa') render(); toast('Annulé'); }
 function vzStateTxt(){ return VZ.state==='speech'?'Je vous entends… je m\'arrête quand vous vous taisez.':VZ.state==='audio'?'Je vous écoute, parlez maintenant.':'J\'ouvre le micro…'; }
 async function vzSend(au){
   const ta=document.getElementById('vzTxt'); if(ta&&!au) VZ.text=ta.value; if((!au&&!VZ.text.trim())||VZ.busy) return;
@@ -4023,6 +4085,8 @@ async function vzSend(au){
       const r1=await call({etape:'transcrire',audio:au.audio,mime:au.mime}); const j1=await r1.json().catch(()=>({}));
       if(!r1.ok||!j1.ok){ VZ.err=j1.error||'Je n\'ai pas pu écouter. Réessayez.'; VZ.busy=false; vzDraw(); return; }
       VZ.text=j1.texte||''; vzDraw(); }
+    // « Bloque le 24 », « Rouvre samedi » : compris ici, sans passer par l'IA (Will, 30/11/2026).
+    { const B=vzBlkParse(VZ.text); if(B){ await vzBlkPrep(B); VZ.busy=false; vzDraw(); return; } }
     const r=await call({texte:VZ.text});
     const j=await r.json().catch(()=>({}));
     if(!r.ok||!j.ok){ if(j.texte) VZ.text=j.texte; VZ.err=j.error||'Je n\'ai pas pu comprendre, réessayez.'; }
@@ -4083,6 +4147,7 @@ function vzStyleHost(T){ return T.mdj?(jour().style||(jour().style={})):(T.f&&T.
 // Modèle standard : le menu garde son propre style (« Style actuel »).
 function vzStyleObj(T){ const o=vzStyleHost(T); const m=o.model&&myModels().find(x=>x.id===o.model); if(m) return m.style||(m.style={}); if(o.model){ modelSync(o); delete o.model; } return o; }
 function vzApply(){
+  if(VZ.res&&VZ.res.blk) return vzBlkApply();
   const ch=(VZ.res&&VZ.res.ch)||[]; if(!ch.length) return;
   const T=vzTgt(); VZ.hist.push(JSON.stringify({st:T.kind==='menu'?(()=>{ const o=vzStyleHost(T), m=o.model&&myModels().find(x=>x.id===o.model); return JSON.stringify({model:o.model||null,own:curStyle(o),mid:m?m.id:null,mst:m?curStyle(m.style):null}); })():null,mdj:T.mdj?JSON.parse(JSON.stringify({items:jour().items,title:jour().title,date:jour().date||'',footNote:jour().footNote||'',desc:jour().desc})):null,kind:T.kind,id:T.f&&T.f.id,tabs:T.tabs,title:T.f&&T.f.title,freeText:T.f&&T.f.freeText,footNote:T.f&&T.f.footNote,pins:DATA.pinnedDishes||[]})); if(VZ.hist.length>10) VZ.hist.shift();
   const eur=v=>fmtEur(v)?fmtEur(v)+'€':'';
@@ -4121,7 +4186,7 @@ function vzApply(){
   VZ.lastItems=(VZ.lastItems||[]).concat(ch.map(c=>c.ref&&vzAt(c.ref)).filter(Boolean).map(x=>x.it)); // surligne « Modifié » dans « Ma carte à la voix »
   VZ.done={n:ch.length}; VZ.res=null; VZ.text=''; VZ_VIA=true; touch(true); vzDraw(); if(PG==='carte'&&ARG==='voix') render();
 }
-function vzUndo(){ const s=VZ.hist.pop(); if(!s) return; const o=JSON.parse(s); if(o.st){ const T=vzTgt(); if(T.kind==='menu'){ const h=vzStyleHost(T), old=JSON.parse(o.st), put=(t,st)=>MSTYLE_KEYS.forEach(k=>{ if(k in st) t[k]=st[k]; else delete t[k]; }); put(h,old.own); if(old.model) h.model=old.model; else delete h.model; if(old.mid){ const m=myModels().find(x=>x.id===old.mid); if(m) m.style=old.mst; } } } if(o.mdj){ Object.assign(jour(),o.mdj); VZ_MDJ=null; } else if(o.kind==='menu'){ const f=findF(o.id); if(f){ f.tabs=o.tabs; f.title=o.title; f.freeText=o.freeText; f.footNote=o.footNote; } } else DATA.tabs=o.tabs; DATA.pinnedDishes=o.pins; VZ.done=null; touch(true); VZ.open=false; vzDraw(); toast('Changements annulés'); }
+function vzUndo(){ if(VZ.done&&VZ.done.blk) return vzBlkUndo(); const s=VZ.hist.pop(); if(!s) return; const o=JSON.parse(s); if(o.st){ const T=vzTgt(); if(T.kind==='menu'){ const h=vzStyleHost(T), old=JSON.parse(o.st), put=(t,st)=>MSTYLE_KEYS.forEach(k=>{ if(k in st) t[k]=st[k]; else delete t[k]; }); put(h,old.own); if(old.model) h.model=old.model; else delete h.model; if(old.mid){ const m=myModels().find(x=>x.id===old.mid); if(m) m.style=old.mst; } } } if(o.mdj){ Object.assign(jour(),o.mdj); VZ_MDJ=null; } else if(o.kind==='menu'){ const f=findF(o.id); if(f){ f.tabs=o.tabs; f.title=o.title; f.freeText=o.freeText; f.footNote=o.footNote; } } else DATA.tabs=o.tabs; DATA.pinnedDishes=o.pins; VZ.done=null; touch(true); VZ.open=false; vzDraw(); toast('Changements annulés'); }
 function vzClose(){ if(VZ.listening) vzStopRec(false); VZ.open=false; VZ.res=null; VZ.err=''; VZ.done=null; vzDraw(); if(PG==='carte'&&ARG==='voix') render(); }
 function vzDraw(){
   let s=document.getElementById('vzSheet');
@@ -4131,6 +4196,12 @@ function vzDraw(){
     s.addEventListener('input',e=>{ if(e.target.id==='vzTxt') VZ.text=e.target.value; }); document.body.appendChild(s); }
   let body;
   if(!can('voice')) body=`<div class="vz-h">Parlez à votre carte</div><p class="vz-p">« Ajoute une tartinade à 11 €, le plat du jour est fini. » Vous validez, c'est à jour partout.</p><p class="vz-lock">Disponible avec la formule <b>Master</b>. Pour l'ajouter, contactez Beltab.</p><div class="vz-a"><button class="btn w" data-vz="close">Fermer</button></div>`;
+  else if(VZ.done&&VZ.done.msg) body=`<div class="vz-h">C'est fait</div><p class="vz-p">${esc(VZ.done.msg)}</p><div class="vz-a"><button class="btn w" data-vz="undo">Annuler</button><button class="btn w" data-vz="again">Autre chose</button><button class="btn" data-vz="close">Fermer</button></div>`;
+  else if(VZ.res&&VZ.res.blk){ const B=VZ.res.blk, td=B.rows.filter(x=>x.todo), bl=B.mode==='bl';
+    body=`<div class="vz-h">${!B.rows.length?'Quel jour ?':bl?(td.length>1?'Bloquer '+td.length+' jours':'Bloquer ce jour'):(td.length>1?'Rouvrir '+td.length+' jours':'Rouvrir ce jour')}</div>`+(VZ.res.dit?`<p class="vz-dit">« ${vzE(VZ.res.dit)} »</p>`:'')+
+      (B.rows.length?`<ul class="vz-l">${B.rows.map(x=>`<li><span class="vz-t vz-${bl?'supprimer':'afficher'}">${bl?'Bloquer':'Rouvrir'}</span><span>${esc(x.lab)}${!x.todo?(bl?' · déjà bloqué':' · déjà ouvert'):''}${bl&&x.n&&x.todo?' · '+x.n+' réservation'+(x.n>1?'s':'')+' gardée'+(x.n>1?'s':'')+', pensez à prévenir':''}</span></li>`).join('')}</ul>`:'<p class="vz-p">Dites le jour, par exemple « Bloque le 24 décembre » ou « Bloque samedi pour une privatisation ».</p>')+
+      (bl&&td.length?`<p class="vz-p">${B.why?'Raison : <b>'+esc(B.why)+'</b>. ':''}Plus aucune réservation en ligne ${td.length>1?'ces jours-là':'ce jour-là'}.</p>`:'')+
+      `<div class="vz-a">${td.length?`<button class="btn" data-vz="ok"${VZ.busy?' disabled':''}>Valider</button>`:''}<button class="btn w" data-vz="again">Recommencer</button><button class="btn w" data-vz="close">Annuler</button></div>`; }
   else if(VZ.done) body=`<div class="vz-h">C'est à jour</div><p class="vz-p">${VZ.done.n} changement${VZ.done.n>1?'s':''} enregistré${VZ.done.n>1?'s':''} sur votre ${vzTgt().kind==='menu'?'menu':'carte'}.</p><div class="vz-a"><button class="btn w" data-vz="undo">Annuler</button><button class="btn w" data-vz="again">Autre chose</button><button class="btn" data-vz="close">Fermer</button></div>`;
   else if(VZ.res&&VZ.res.resa){ const R=VZ.res;
     body=`<div class="vz-h">${esc(R.titre)}</div>`+(R.dit?`<p class="vz-dit">« ${vzE(R.dit)} »</p>`:'')+`<p class="vz-big">${esc(R.total)}</p>`+(R.lines.length?`<ul class="vz-rl">${R.lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:'')+
@@ -4139,7 +4210,7 @@ function vzDraw(){
     body=`<div class="vz-h">Je vais faire ceci</div>`+(R.dit?`<p class="vz-dit">« ${vzE(R.dit)} »</p>`:'')+(R.ch.length?`<ul class="vz-l">${R.ch.map(c=>`<li><span class="vz-t vz-${c.action}">${VZ_LBL[c.action]}</span><span>${esc(vzResume(c))}</span></li>`).join('')}</ul>`:'')+
       (R.refus&&!R.ch.length?`<p class="vz-p">${esc(R.refus)}</p>`:'')+(R.lost?`<p class="vz-p">${R.lost} demande${R.lost>1?'s':''} ignorée${R.lost>1?'s':''} : plat introuvable.</p>`:'')+((R.flou||[]).length?`<p class="vz-err">${vzE(R.flou.join(', '))} : précisez le format (le verre ou la bouteille ?).</p>`:'')+
       `<div class="vz-a">${R.ch.length?`<button class="btn" data-vz="ok">Valider</button>`:''}<button class="btn w" data-vz="again">Recommencer</button><button class="btn w" data-vz="close">Annuler</button></div>`; }
-  else body=`<div class="vz-h">${vzTgt().kind==='menu'?'Parlez à votre menu':'Parlez à votre carte'}</div>${vzTgt().kind==='menu'?`<p class="vz-p"><b>${esc(vzTgt().nom)}</b></p>`:''}<p class="vz-p" id="vzState">${VZ.state==='fin'&&VZ.busy?'Je termine la phrase…':VZ.busy?(VZ.text?(vzTgt().kind==='menu'?'Je regarde le menu…':'Je regarde la carte…'):'Je transcris…'):VZ.listening?vzStateTxt():(vzTgt().kind==='menu'?'Exemple : « Passe l\'entrée à 11 €, change les dates du 23 au 29 novembre. »':'Exemple : « Ajoute une tartinade Saint-Jacques à 11 €, le plat du jour est fini. »')}</p>${!VZ.busy&&!VZ.listening?vzLexique(vzTgt().kind,'lex-vz'):''}
+  else body=`<div class="vz-h">${vzTgt().kind==='menu'?'Parlez à votre menu':'Parlez à votre carte'}</div>${vzTgt().kind==='menu'?`<p class="vz-p"><b>${esc(vzTgt().nom)}</b></p>`:''}<p class="vz-p" id="vzState">${VZ.state==='fin'&&VZ.busy?'Je termine la phrase…':VZ.busy?(VZ.text?(vzTgt().kind==='menu'?'Je regarde le menu…':'Je regarde la carte…'):'Je transcris…'):VZ.listening?vzStateTxt():PG==='resa'?'Exemple : « Bloque le 24 décembre pour le réveillon » ou « Montre les réservations de demain ».':(vzTgt().kind==='menu'?'Exemple : « Passe l\'entrée à 11 €, change les dates du 23 au 29 novembre. »':'Exemple : « Ajoute une tartinade Saint-Jacques à 11 €, le plat du jour est fini. »')}</p>${!VZ.busy&&!VZ.listening?vzLexique(vzTgt().kind,'lex-vz'):''}
     <button class="vz-mic${VZ.listening?' on':''}" data-vz="mic" aria-label="${VZ.listening?'Arrêter':'Parler'}"${VZ.busy?' disabled':''}>${VZ_MIC}</button>${VZ.listening?'<div class="vz-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>':''}
     <textarea id="vzTxt" class="in" rows="3" placeholder="Ou écrivez votre demande ici">${esc(VZ.text)}</textarea>
     ${VZ.err?`<p class="vz-err">${esc(VZ.err)}</p>`:''}
