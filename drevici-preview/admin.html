@@ -1647,6 +1647,23 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 .ml-tpls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ml-tp{text-align:left;border:1px solid var(--line,#e5e5ea);background:none;border-radius:14px;padding:11px 12px;cursor:pointer;font-family:inherit;color:inherit}.ml-tp b{display:block;font-size:14px}.ml-tp small{color:var(--mut,#6b7280);font-size:12px}.ml-tp.on{border-color:#10285e;box-shadow:0 0 0 2px #10285e}
 .ml-cap{width:100%;font-size:15px;line-height:1.45}
 .ml-lnk{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ml-lnk code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#f3f1ec;color:#16181d;border-radius:10px;padding:9px 11px;font-size:13px}
+
+/* Fiche réservation : qui, quand, combien en haut ; les détails dessous */
+.rd-hd{display:flex;align-items:center;gap:13px;padding:2px 44px 2px 0}
+.rd-av{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 17px Inter,system-ui,sans-serif}
+.rd-who{min-width:0}.rd-who b{display:block;font:700 20px/1.15 Inter,system-ui,sans-serif;letter-spacing:-.02em;color:var(--ink)}
+.rd-who small{display:block;margin-top:4px;color:var(--mut);font-size:13.5px}
+.rd-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.rd-t{font:700 12px Inter,system-ui,sans-serif;border-radius:999px;padding:6px 11px;background:var(--soft);color:var(--ink)}
+.rd-t.g{background:#e6f6ec;color:#1f8f45}.rd-t.o{background:#fdeee6;color:#c0592b}.rd-t.b{background:#e7edf9;color:#10285e}
+.rd-hd+.rd-a3,.rd-tags+.rd-a3{margin-top:16px}
+.rd-a3 .rd-v{background:#e6f6ec;color:#1f8f45}.rd-a3 .rd-v.ok{background:#1f8f45;color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:5px}.rd-a3 .rd-v.ok svg{width:15px;height:15px}
+.rd-a3 .rd-b.call{background:#10285e;color:#fff}
+.rd-ls{margin-top:14px}
+.rd-sel{background-color:#fdeee6!important;color:#c0592b!important;font-weight:700!important}.rd-sel.set{background-color:#e7edf9!important;color:#10285e!important}
+.rd-nt{margin-top:12px;background:var(--soft);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.45;color:var(--ink)}
+.rd-ref{margin-top:12px;text-align:center;color:var(--mut);font-size:12px}
+.rsh-h{padding:0;min-height:0}.rsh-h .rdet-x{top:4px}
 </style>
 </head>
 <body>
@@ -2874,23 +2891,29 @@ function tableSel(r,cls){ const cur=liveTables(r).map(t=>String(t.id)), multi=cu
   return `<select class="${cls}${cur.length?'':' un'}" data-rtab="${esc(r.ref)}" aria-label="Table"><option value="">Non affectée</option>${multi?`<option value="__m" selected>${esc(tableNames(r).replace(/<[^>]*>/g,''))}</option>`:''}${opts}</select>`; }
 const resaRow=(r,on)=>`<div class="rr${on?' on':''}" data-act="rsel" data-ref="${esc(r.ref)}"><span class="rr-t">${esc((r.slot||'').slice(0,5))}</span><span class="rr-n">${esc(r.from_name||'—')}</span><span class="rr-c">${+r.covers||0} pers.</span>${r.offer_code?`<span class="rr-o" title="Table Boost · ${esc(r.offer_code)}">${esc(r.offer_label||'Table Boost')}</span>`:''}<span class="rr-e">${esc(r.espace||'')}</span>${tableSel(r,'rr-b rr-ts')}${r.attended?pill('Venu','ok'):''}</div>`;
 function resaDetail(r){
-  const day=fmtDay(r.date_iso), D=day.charAt(0).toUpperCase()+day.slice(1), ph=String(r.phone||''), pd=ph.replace(/[^\d+]/g,'');
-  const tsel=tableSel(r,'rd-sel');
-  const L=(k,v)=>`<div class="rd-l"><span>${k}</span>${v}</div>`, cr=r.created_at?new Date(r.created_at).toLocaleDateString('fr-FR'):'';
+  const day=fmtDay(r.date_iso), D=day.charAt(0).toUpperCase()+day.slice(1), ph=String(r.phone||''), pd=ph.replace(/[^\d+]/g,''), cv=+r.covers||0;
+  const tsel=tableSel(r,'rd-sel'+(liveTables(r).length?' set':''));
+  const L=(k,v)=>`<div class="rd-l"><span>${k}</span>${v}</div>`;
+  const cl=Array.isArray(CLIENTS)&&r.from_email?CLIENTS.find(c=>String(c.email||'').toLowerCase()===String(r.from_email).toLowerCase()):null, vis=cl?+cl.visits||0:0;
+  const tags=(vis>1?`<span class="rd-t g">${vis}e visite</span>`:'')+(r.espace?`<span class="rd-t b">${esc(r.espace)}</span>`:'')+(r.offer_code?`<span class="rd-t o">${esc(r.offer_label||'Table Boost')}</span>`:'');
+  const note=r.note&&r.note!=='Aucune'?String(r.note):'';
   const del=UI.rdel===r.ref?`<div class="rd-why"><small>Pour quelle raison ? Seulement pour les statistiques, le client n'en voit rien.</small><div class="rd-a3"><button type="button" data-act="rsDel" data-ref="${esc(r.ref)}" data-v="cancelled">Annulation</button><button type="button" data-act="rsDel" data-ref="${esc(r.ref)}" data-v="noshow">No-show</button><button type="button" data-act="rsDel" data-ref="${esc(r.ref)}" data-v="removed">Erreur, test</button></div><button type="button" class="rd-del" style="color:var(--mut)" data-act="rsDelAsk" data-ref="">Annuler</button></div>`
     :`<button type="button" class="rd-del" data-act="rsDelAsk" data-ref="${esc(r.ref)}">Supprimer la réservation</button>`;
-  return L('Client',`<b>${esc(r.from_name||'—')}</b>`)+L('Email',r.from_email?`<a href="mailto:${esc(r.from_email)}">${esc(r.from_email)}</a>`:'<b>—</b>')+L('Téléphone',ph?`<a href="tel:${esc(pd)}">${esc(ph)}</a>`:'<b>—</b>')
-    +L('Date',`<b>${esc(D)}</b>`)+L('Heure',`<b>${esc((r.slot||'').slice(0,5))}</b>`)+L('Couverts',`<b>${+r.covers||0}</b>`)+(r.espace?L('Espace',`<b>${esc(r.espace)}</b>`):'')+L('Table',tsel)
-    +(r.note&&r.note!=='Aucune'?L('Note',`<b class="rd-note">${esc(r.note)}</b>`):'')+(r.offer_code?L('Venu avec',`<b>Table Boost · ${esc(r.offer_code)}</b>`)+L('Offre',`<b class="rd-off">${esc(r.offer_label||'')}</b>`):'')
+  const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  return `<div class="rd-hd"><span class="rd-av" style="background:${r10Col(r.from_name)}">${esc(r10Ini(r.from_name))}</span><span class="rd-who"><b>${esc(r.from_name||'—')}</b><small>${esc(D)} · ${esc((r.slot||'').slice(0,5))} · ${cv} personne${cv>1?'s':''}</small></span></div>`
+    +(tags?`<div class="rd-tags">${tags}</div>`:'')
+    +`<div class="rd-a3"><button type="button" class="rd-v${r.attended?' ok':''}" data-act="rsVenu" data-ref="${esc(r.ref)}">${r.attended?ck+'Venu':'Marquer venu'}</button>${pd?`<a class="rd-b call" href="tel:${esc(pd)}">Appeler</a><a class="rd-b" href="sms:${esc(pd)}">Message</a>`:`<span class="rd-b call off">Appeler</span><span class="rd-b off">Message</span>`}</div>`
+    +`<div class="rd-ls">`+L('Table',tsel)+L('Téléphone',ph?`<a href="tel:${esc(pd)}">${esc(ph)}</a>`:'<b>—</b>')+L('Email',r.from_email?`<a href="mailto:${esc(r.from_email)}">${esc(r.from_email)}</a>`:'<b>—</b>')
+    +(r.offer_code?L('Venu avec',`<b>Table Boost · ${esc(r.offer_code)}</b>`):'')
     +(r.offer_missed?L('Code tenté',`<b>${esc(r.offer_missed)} · hors conditions, sans l’offre</b>`):'')
     +(r.created_at?L('Réservé le',`<b>${esc(new Date(r.created_at).toLocaleString('fr-FR',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${r.offer_code?' · dans les délais':''}</b>`):'')
-    +`<div class="rd-a3"><button type="button" class="rd-v${r.attended?' ok':''}" data-act="rsVenu" data-ref="${esc(r.ref)}">${r.attended?'Venu ✓':'Marquer venu'}</button>${pd?`<a class="rd-b" href="tel:${esc(pd)}">Appeler</a><a class="rd-b" href="sms:${esc(pd)}">Message</a>`:`<span class="rd-b off">Appeler</span><span class="rd-b off">Message</span>`}</div>`+del;
+    +`</div>`+(note?`<div class="rd-nt">« ${esc(note)} »</div>`:'')+`<div class="rd-ref">Réf. ${esc(r.ref||'')}</div>`+del;
 }
 const isMob=()=>matchMedia('(max-width:899px)').matches;
 function resaSheet(){
   document.querySelectorAll('.rsh-v,.rsh').forEach(x=>x.remove());
   const r=UI.rsel&&rFind(UI.rsel); if(!r||!isMob()) return;
-  document.body.insertAdjacentHTML('beforeend',`<div class="rsh-v" data-act="rsClose"></div><div class="rsh" role="dialog" aria-modal="true"><div class="rsh-h"><h3>Réservation</h3><small>${esc(r.ref||'')}</small><button type="button" class="rdet-x" data-act="rsClose" aria-label="Fermer">✕</button></div>${resaDetail(r)}</div>`);
+  document.body.insertAdjacentHTML('beforeend',`<div class="rsh-v" data-act="rsClose"></div><div class="rsh" role="dialog" aria-modal="true"><div class="rsh-h"><button type="button" class="rdet-x" data-act="rsClose" aria-label="Fermer">✕</button></div>${resaDetail(r)}</div>`);
 }
 async function resaUpd(ref,patch,ok){
   const r=rFind(ref); if(!r) return;
