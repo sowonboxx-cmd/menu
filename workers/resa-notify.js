@@ -304,8 +304,12 @@ async function notifyNew(env, slug, ref) {
   // quelqu'un ajouté comme admin dans Équipe reçoit les réservations sans rien régler ; retiré, il ne les reçoit plus.
   const to = await resaRecipients(env, slug, st.notify_email);
   // Un email par personne : les admins ne voient pas les adresses des autres.
+  // Réponses centralisées (06/12/2026) : seule la boîte commune du resto (reply_to) répond directement au client ;
+  // depuis une adresse perso, « Répondre » renvoie vers la boîte commune, pour garder le suivi au même endroit.
+  const shared = String(st.reply_to || '').trim().toLowerCase();
   for (const e of to) jobs.push(sendEmail(env, st, e, st.restaurant_name,
-    `Nouvelle réservation · ${r.date_label} · ${r.slot} · ${r.covers} pers.`, mailResto(st, r), r.from_email));
+    `Nouvelle réservation · ${r.date_label} · ${r.slot} · ${r.covers} pers.`, mailResto(st, r),
+    (shared && e !== shared) ? shared : r.from_email));
   const res = await Promise.allSettled(jobs);
   return { ok: true, sent: res.filter(x => x.status === 'fulfilled').length };
 }
