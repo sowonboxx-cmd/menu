@@ -409,8 +409,9 @@ const appLink = (slug, hash) => /-test$/.test(slug) ? `https://drevici-preview.b
 const REPLY_USER = 'repondre', REPLY_DOMAIN = 'beltab.app';
 async function replyAddr(env, slug, kind, ref) {
   if (!/-test$/.test(slug) || !ref) return '';
-  const t = `${slug}.${kind}.${ref}`.toLowerCase();
-  return `${REPLY_USER}+${t}.${(await sign(env, 'mail:' + t)).slice(0, 10)}@${REPLY_DOMAIN}`;
+  // Partie avant @ limitée à 64 caractères : un message = son identifiant sans tirets (le resto se retrouve par la base).
+  const t = (kind === 'm' ? `m.${String(ref).replace(/-/g, '')}` : `r.${slug}.${ref}`).toLowerCase();
+  return `${REPLY_USER}+${t}.${(await sign(env, 'mail:' + t)).slice(0, 8)}@${REPLY_DOMAIN}`;
 }
 function decodePart(body, cte, cs) {
   let bytes;
@@ -444,17 +445,21 @@ function mailBody(raw) {
 }
 async function inboundMail(env, message) {
   const to = String(message.to || '').toLowerCase();
-  const m = to.match(new RegExp('^' + REPLY_USER + '\\+([a-z0-9-]+)\\.([mr])\\.([a-z0-9-]+)\\.([a-f0-9]{10})@'));
+  const m = to.match(new RegExp('^' + REPLY_USER + '\\+(m\\.([a-f0-9]{32})|r\\.([a-z0-9-]+)\\.([a-z0-9-]+))\\.([a-f0-9]{8})@'));
   if (!m) return;
-  const [, slug, kind, ref, sig] = m, t = `${slug}.${kind}.${ref}`;
-  if ((await sign(env, 'mail:' + t)).slice(0, 10) !== sig) return;
+  const t = m[1], kind = t[0], sig = m[5];
+  if ((await sign(env, 'mail:' + t)).slice(0, 8) !== sig) return;
+  let slug = m[3] || '', ref = m[4] || '', msg;
+  if (kind === 'm') {
+    const h = m[2], id = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    const rows = await sb(env, `contact_messages?id=eq.${enc(id)}&select=*`); msg = rows && rows[0]; if (!msg) return;
+    slug = msg.client_slug;
+  }
   const st = await settings(env, slug); if (!st) return;
   const raw = await new Response(message.raw).text();
   const text = mailBody(raw) || '(message sans texte)';
   const from = String(message.from || '').toLowerCase();
-  let msg;
   if (kind === 'm') {
-    const rows = await sb(env, `contact_messages?id=eq.${enc(ref)}&client_slug=eq.${enc(slug)}&select=*`); msg = rows && rows[0]; if (!msg) return;
   } else {
     const ex = await sb(env, `contact_messages?client_slug=eq.${enc(slug)}&resa_ref=ilike.${enc(ref)}&select=*&limit=1`);
     msg = ex && ex[0];
