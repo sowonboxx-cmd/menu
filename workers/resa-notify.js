@@ -291,6 +291,10 @@ export default {
     }
     return json({ ok: true, service: 'resa-notify' }, 200, cors);
   },
+  // Réponses des clients par email (Cloudflare Email Routing → ce Worker) : rangées dans Messages.
+  async email(message, env, ctx) {
+    try { await inboundMail(env, message); } catch (e) { console.log('inbound mail', e && e.message); }
+  },
   async scheduled(_evt, env, ctx) {
     ctx.waitUntil(sendReminders(env));
     ctx.waitUntil(coupeReminders(env).catch(e => console.warn('coupe reminders', e)));
@@ -314,7 +318,7 @@ async function notifyNew(env, slug, ref) {
   }
   const jobs = [];
   if (r.from_email) jobs.push(sendEmail(env, st, r.from_email, r.from_name,
-    `Votre réservation chez ${st.restaurant_name} est confirmée`, mailClient(st, r)));
+    `Votre réservation chez ${st.restaurant_name} est confirmée`, mailClient(st, r), (await replyAddr(env, slug, 'r', r.ref)) || undefined));
   // Le resto (notify_email) + tous les administrateurs de l'établissement, automatiquement (Will, 25/11/2026) :
   // quelqu'un ajouté comme admin dans Équipe reçoit les réservations sans rien régler ; retiré, il ne les reçoit plus.
   const to = await resaRecipients(env, slug, st.notify_email);
@@ -400,6 +404,73 @@ async function contactMessage(env, b) {
 // ── Demandes : chaque geste est signé (qui, quand) ; la réponse part au nom du resto, signée par la personne ──
 // Pour l'instant seulement sur les copies de test (préview) : le site en ligne garde l'ancien fonctionnement jusqu'à « publie ».
 const appLink = (slug, hash) => /-test$/.test(slug) ? `https://drevici-preview.beltab.app/admin${hash}` : '';
+// Adresse de réponse propre à chaque conversation : repondre+<slug>.<m|r>.<ref>.<signature>@beltab.app
+// (sous-adressage Cloudflare : une seule règle « repondre » envoie tout vers ce Worker). Copie de test seulement pour l'instant.
+const REPLY_USER = 'repondre', REPLY_DOMAIN = 'beltab.app';
+async function replyAddr(env, slug, kind, ref) {
+  if (!/-test$/.test(slug) || !ref) return '';
+  const t = `${slug}.${kind}.${ref}`.toLowerCase();
+  return `${REPLY_USER}+${t}.${(await sign(env, 'mail:' + t)).slice(0, 10)}@${REPLY_DOMAIN}`;
+}
+function decodePart(body, cte, cs) {
+  let bytes;
+  if (cte === 'base64') { const b = atob(body.replace(/[^A-Za-z0-9+/=]/g, '')); bytes = Uint8Array.from(b, c => c.charCodeAt(0)); }
+  else if (cte === 'quoted-printable') { const s = body.replace(/=\r?\n/g, ''); const out = []; for (let i = 0; i < s.length; i++) { if (s[i] === '=' && /^[0-9A-F]{2}$/i.test(s.substr(i + 1, 2))) { out.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; } else { const c = s.charCodeAt(i); if (c < 128) out.push(c); else out.push(...new TextEncoder().encode(s[i])); } } bytes = new Uint8Array(out); }
+  else return body;
+  try { return new TextDecoder(cs || 'utf-8').decode(bytes); } catch (e) { return new TextDecoder('utf-8').decode(bytes); }
+}
+function mailParts(raw, acc) {
+  const i = raw.search(/\r?\n\r?\n/); const head = (i < 0 ? raw : raw.slice(0, i)).replace(/\r?\n[ \t]+/g, ' '), body = i < 0 ? '' : raw.slice(i).replace(/^\r?\n\r?\n/, '');
+  const ct = ((head.match(/^content-type:\s*([^;\r\n]+)/im) || [])[1] || 'text/plain').trim().toLowerCase();
+  const cte = ((head.match(/^content-transfer-encoding:\s*(\S+)/im) || [])[1] || '').toLowerCase();
+  const cs = ((head.match(/charset="?([^";\s]+)/i) || [])[1] || 'utf-8');
+  if (ct.startsWith('multipart/')) {
+    const bd = (head.match(/boundary="?([^";\r\n]+)"?/i) || [])[1]; if (!bd) return acc;
+    body.split('--' + bd).slice(1).forEach(p => { if (!p.startsWith('--')) mailParts(p.replace(/^\r?\n/, ''), acc); });
+  } else if (ct === 'text/plain' && !acc.plain) acc.plain = decodePart(body, cte, cs);
+  else if (ct === 'text/html' && !acc.html) acc.html = decodePart(body, cte, cs);
+  return acc;
+}
+function mailBody(raw) {
+  const p = mailParts(raw, {});
+  let t = p.plain || String(p.html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;|&rsquo;/g, '’').replace(/&quot;/g, '"');
+  t = t.replace(/\r/g, '');
+  // On coupe l'historique cité : « Le … a écrit : », « On … wrote: », lignes « > ».
+  const cut = t.search(/(^|\n)[^\n]{0,4}(Le |On )[^\n]{0,220}(\n[^\n]{0,220})?(a écrit|wrote)\s*:/);
+  if (cut > 0) t = t.slice(0, cut);
+  const c2 = t.search(/\n-{2,}\s*(Original Message|Message d’origine|Message d'origine)/i); if (c2 > 0) t = t.slice(0, c2);
+  return t.split('\n').filter(l => !/^\s*>/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+}
+async function inboundMail(env, message) {
+  const to = String(message.to || '').toLowerCase();
+  const m = to.match(new RegExp('^' + REPLY_USER + '\\+([a-z0-9-]+)\\.([mr])\\.([a-z0-9-]+)\\.([a-f0-9]{10})@'));
+  if (!m) return;
+  const [, slug, kind, ref, sig] = m, t = `${slug}.${kind}.${ref}`;
+  if ((await sign(env, 'mail:' + t)).slice(0, 10) !== sig) return;
+  const st = await settings(env, slug); if (!st) return;
+  const raw = await new Response(message.raw).text();
+  const text = mailBody(raw) || '(message sans texte)';
+  const from = String(message.from || '').toLowerCase();
+  let msg;
+  if (kind === 'm') {
+    const rows = await sb(env, `contact_messages?id=eq.${enc(ref)}&client_slug=eq.${enc(slug)}&select=*`); msg = rows && rows[0]; if (!msg) return;
+  } else {
+    const ex = await sb(env, `contact_messages?client_slug=eq.${enc(slug)}&resa_ref=ilike.${enc(ref)}&select=*&limit=1`);
+    msg = ex && ex[0];
+    if (!msg) {
+      const rs = await sb(env, `restaurant_reservations?client_slug=eq.${enc(slug)}&ref=ilike.${enc(ref)}&select=ref,from_name,from_email,phone&limit=1`);
+      const r = rs && rs[0]; if (!r) return;
+      const ins = await sb(env, 'contact_messages', { method: 'POST', prefer: 'return=representation', body: { client_slug: slug, name: r.from_name || from, email: r.from_email || from, phone: r.phone || null, message: text, status: 'new', resa_ref: r.ref } });
+      msg = ins && ins[0];
+      if (msg) await sendEmail(env, st, st.reply_to, st.restaurant_name, `Nouveau message de ${msg.name} (sa réservation ${r.ref})`, mailMessage(st, { name: msg.name, message: text }, appLink(slug, '#/messages/' + msg.id)), st.reply_to).catch(() => {});
+      return;
+    }
+  }
+  await sb(env, 'request_events', { method: 'POST', body: { client_slug: slug, kind: 'msg', ref: String(msg.id), action: 'client', actor_email: from, actor_name: msg.name, body: text } });
+  await sb(env, `contact_messages?id=eq.${enc(msg.id)}&client_slug=eq.${enc(slug)}`, { method: 'PATCH', body: { status: 'new' } }).catch(() => {});
+  await sendEmail(env, st, st.reply_to, st.restaurant_name, `Nouveau message de ${msg.name}`, mailMessage(st, { name: msg.name, message: text }, appLink(slug, '#/messages/' + msg.id)), st.reply_to).catch(() => {});
+}
 const NAME_CACHE = new Map();
 async function actorName(env, who) {
   const c = NAME_CACHE.get(who.id); if (c) return c;
@@ -421,7 +492,7 @@ async function demandeAct(env, slug, who, b) {
       if (!text) return { ok: false, error: 'réponse vide' };
       if (!m.email) return { ok: false, error: 'pas d’email pour ce client : appelez-le' };
       const st = await settings(env, slug); if (!st) return { ok: false, error: 'restaurant non configuré' };
-      await sendEmail(env, st, m.email, m.name, `Réponse de ${st.restaurant_name}`, mailReply(st, m, text, name));
+      await sendEmail(env, st, m.email, m.name, `Réponse de ${st.restaurant_name}`, mailReply(st, m, text, name), (await replyAddr(env, slug, 'm', ref)) || undefined);
       body = text;
     }
     // « read » (première ouverture) : enregistré une seule fois par message, sinon on ne garde pas de trace.

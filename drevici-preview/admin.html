@@ -2986,14 +2986,15 @@ const dmHead=()=>({'Authorization':'Bearer '+(SESSION&&SESSION.access_token||'')
 async function dmLoad(){ try{ const r=await fetch(NOTIFY_URL+'/demande/log',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG})}); const j=await r.json(); if(j&&j.ok){ EVTS=j.events||[]; if(PG==='messages'||PG==='dash') render(); } }catch(e){} }
 const dmEv=(kind,ref)=>EVTS.filter(e=>e.kind===kind&&String(e.ref)===String(ref));
 function dmState(m){ let st=m.status==='done'?'done':m.status==='new'?'new':'wait', by='', how='';
-  dmEv('msg',m.id).forEach(e=>{ if(e.action==='read'||e.action==='take'){ if(st==='new') st='wait'; by=by||e.actor_name; } else if(e.action==='reply'){ st='done'; by=e.actor_name; how='reply'; } else if(e.action==='done'){ st='done'; by=e.actor_name; how='done'; } else if(e.action==='reopen'){ st='wait'; } });
+  dmEv('msg',m.id).forEach(e=>{ if(e.action==='read'||e.action==='take'){ if(st==='new') st='wait'; by=by||e.actor_name; } else if(e.action==='reply'){ st='done'; by=e.actor_name; how='reply'; } else if(e.action==='done'){ st='done'; by=e.actor_name; how='done'; } else if(e.action==='reopen'){ st='wait'; } else if(e.action==='client'){ st='new'; by=''; how=''; } });
   return {st,by,how}; }
 const dmChip=s=>s.st==='new'?'<em class="dm-c t">Non lu</em>':s.st==='wait'?'<em class="dm-c n">En attente de réponse</em>':`<em class="dm-c d">${s.how==='reply'?'Répondu':'Traité'}${s.by?' par '+esc(s.by):''}</em>`;
 const dmT=v=>{ const t=new Date(v); return t.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' à '+t.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}).replace(':',' h '); };
-function msgItem(m,on){ const s=dmState(m); return `<button type="button" class="cx-it${on?' on':''}" data-act="msgOpen" data-id="${esc(m.id)}"><span class="cx-av" style="background:${msgCol(m.name)}">${esc(msgIni(m.name))}</span><span class="cx-t"><span class="cx-r1"><b>${esc(m.name)}</b><em>${esc(msgAgo(m.created_at))}</em></span><small>Message du site</small><span class="cx-pv">${esc(dmLast(m))}</span>${dmChip(s)}</span></button>`; }
+function msgItem(m,on){ const s=dmState(m); return `<button type="button" class="cx-it${on?' on':''}" data-act="msgOpen" data-id="${esc(m.id)}"><span class="cx-av" style="background:${msgCol(m.name)}">${esc(msgIni(m.name))}</span><span class="cx-t"><span class="cx-r1"><b>${esc(m.name)}</b><em>${esc(msgAgo(m.created_at))}</em></span><small>${esc(dmFrom(m))}</small><span class="cx-pv">${esc(dmLast(m))}</span>${dmChip(s)}</span></button>`; }
 const MSG_COLS=['#c0392b','#2441b8','#7d3cc8','#b07a12','#0f7a5a','#c2185b','#1f6f8b'];
 const msgCol=n=>{ let h=0; String(n||'').split('').forEach(c=>h=(h*31+c.charCodeAt(0))>>>0); return MSG_COLS[h%MSG_COLS.length]; };
-const dmLast=m=>{ const r=dmEv('msg',m.id).filter(e=>e.action==='reply').slice(-1)[0]; return r?('Vous : '+r.body):String(m.message||''); };
+const dmLast=m=>{ const r=dmEv('msg',m.id).filter(e=>e.action==='reply'||e.action==='client').slice(-1)[0]; return r?(r.action==='reply'?'Vous : ':'')+r.body:String(m.message||''); };
+const dmFrom=m=>m.resa_ref?'Réservation '+String(m.resa_ref).toUpperCase():'Message du site';
 const dmH=v=>new Date(v).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 const dmDay=v=>{ const d=new Date(v), t=new Date(); const y=new Date(t); y.setDate(t.getDate()-1); const k=x=>x.toDateString();
   return k(d)===k(t)?'Aujourd’hui':k(d)===k(y)?'Hier':tbCap(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})); };
@@ -3001,7 +3002,9 @@ const SEND_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 
 function msgDetail(m){ const rn=DATA.restaurantName||'', s=dmState(m), id=esc(m.id);
   const lab={read:'a lu le message',take:'s’en occupe',done:'a marqué le message traité',reopen:'a remis le message en attente'};
   const items=[{t:m.created_at,h:`<div class="cx-b in"><div>${esc(m.message)}</div><small>${esc(dmH(m.created_at))}</small></div>`}]
-    .concat(dmEv('msg',m.id).map(e=>({t:e.created_at,h:e.action==='reply'
+    .concat(dmEv('msg',m.id).map(e=>({t:e.created_at,h:e.action==='client'
+      ?`<div class="cx-b in"><div>${esc(e.body)}</div><small>${esc(dmH(e.created_at))} · par email</small></div>`
+      :e.action==='reply'
       ?`<div class="cx-b out"><span class="cx-who">${esc(e.actor_name)}</span><div>${esc(e.body)}</div><small>${esc(dmH(e.created_at))} · envoyé à ${esc(String(m.name||'').split(' ')[0])}</small></div>`
       :`<div class="cx-ev ${esc(e.action)}"><b>${esc(e.actor_name)}</b> ${lab[e.action]||''} · ${esc(dmH(e.created_at))}</div>`})));
   let day='', body='';
@@ -3011,10 +3014,10 @@ function msgDetail(m){ const rn=DATA.restaurantName||'', s=dmState(m), id=esc(m.
   const tel=m.phone?String(m.phone).replace(/[^\d+]/g,''):'';
   const pop=String(UI.minfo)===String(m.id)?`<div class="cx-pop" data-act="msgInfo" data-id="${id}"><div class="cx-card" role="dialog" aria-label="Informations du client">
       <button type="button" class="cx-x" data-act="msgInfo" data-id="${id}" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      <span class="cx-av big" style="background:${msgCol(m.name)}">${esc(msgIni(m.name))}</span><h3>${esc(m.name)}</h3><p class="cx-sub">Message du site · ${esc(dmDay(m.created_at))} à ${esc(dmH(m.created_at))}</p>
+      <span class="cx-av big" style="background:${msgCol(m.name)}">${esc(msgIni(m.name))}</span><h3>${esc(m.name)}</h3><p class="cx-sub">${esc(dmFrom(m))} · ${esc(dmDay(m.created_at))} à ${esc(dmH(m.created_at))}</p>
       <div class="cx-rows">${m.email?`<a href="mailto:${esc(m.email)}"><small>Email</small>${esc(m.email)}</a>`:''}${m.phone?`<a href="tel:${esc(tel)}"><small>Téléphone</small>${esc(m.phone)}</a>`:''}<div><small>Statut</small>${dmChip(s)}</div><div><small>Offres</small>${m.optin?'Accepte de recevoir les offres':'Non'}</div></div>
       <div class="cx-pa">${tel?`<a class="cx-act" href="tel:${esc(tel)}">Appeler</a>`:''}<button type="button" class="cx-del" data-act="msgDel" data-id="${id}">Supprimer la conversation</button></div></div></div>`:'';
-  return `<div class="cx-chat"><div class="cx-hd"><button type="button" class="cx-who-btn" data-act="msgInfo" data-id="${id}" aria-label="Voir les informations de ${esc(m.name)}"><span class="cx-av" style="background:${msgCol(m.name)}">${esc(msgIni(m.name))}</span><span class="cx-hn"><b>${esc(m.name)}</b><small>Message du site · voir les infos</small></span></button>${dmChip(s)}<span class="cx-sp"></span>${act}</div>
+  return `<div class="cx-chat"><div class="cx-hd"><button type="button" class="cx-who-btn" data-act="msgInfo" data-id="${id}" aria-label="Voir les informations de ${esc(m.name)}"><span class="cx-av" style="background:${msgCol(m.name)}">${esc(msgIni(m.name))}</span><span class="cx-hn"><b>${esc(m.name)}</b><small>${esc(dmFrom(m))} · voir les infos</small></span></button>${dmChip(s)}<span class="cx-sp"></span>${act}</div>
     <div class="cx-body" id="cxBody">${body}</div>
     ${m.email?`<div class="cx-comp"><label for="dmTxt" class="cx-sr">Répondre à ${esc(m.name)}</label><textarea id="dmTxt" rows="1" placeholder="${isMob()?'Votre réponse…':'Répondre au nom de '+esc(rn)+'…'}"></textarea><button type="button" class="cx-send" data-act="msgSend" data-id="${id}" aria-label="Envoyer">${SEND_SVG}<span>Envoyer</span></button></div><p class="cx-note">Envoyé au nom de ${esc(rn)}, signé de votre prénom. Toute l’équipe voit la réponse ici.</p>`
       :`<p class="cx-note pad">Pas d’email laissé : appelez le client, puis marquez la demande traitée.</p>`}${pop}</div>`; }
