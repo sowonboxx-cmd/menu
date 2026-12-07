@@ -274,6 +274,21 @@ export default {
         return json({ ok: false, error: String(e && e.message || e) }, 500, cors);
       }
     }
+    // ── Demandes (07/12/2026) : historique « qui a pris, répondu, traité » et réponse au client depuis l'admin ──
+    if (req.method === 'POST' && (url.pathname === '/demande/log' || url.pathname === '/demande/act')) {
+      try {
+        const b = await req.json().catch(() => ({}));
+        const slug = String(b.slug || '');
+        const who = await adminOf(env, req, slug) || await staffOf(env, req, slug, 'resa');
+        if (!who) return json({ ok: false, error: 'Accès refusé' }, 403, cors);
+        if (url.pathname === '/demande/log') {
+          const ev = await sb(env, `request_events?client_slug=eq.${enc(slug)}&order=created_at.asc&limit=3000&select=kind,ref,action,actor_name,actor_email,body,created_at`).catch(() => []);
+          return json({ ok: true, events: ev || [] }, 200, cors);
+        }
+        const r = await demandeAct(env, slug, who, b);
+        return json(r, r.ok ? 200 : 400, cors);
+      } catch (e) { return json({ ok: false, error: String(e && e.message || e) }, 500, cors); }
+    }
     return json({ ok: true, service: 'resa-notify' }, 200, cors);
   },
   async scheduled(_evt, env, ctx) {
@@ -308,7 +323,7 @@ async function notifyNew(env, slug, ref) {
   // depuis une adresse perso, « Répondre » renvoie vers la boîte commune, pour garder le suivi au même endroit.
   const shared = String(st.reply_to || '').trim().toLowerCase();
   for (const e of to) jobs.push(sendEmail(env, st, e, st.restaurant_name,
-    `Nouvelle réservation · ${r.date_label} · ${r.slot} · ${r.covers} pers.`, mailResto(st, r),
+    `Nouvelle réservation · ${r.date_label} · ${r.slot} · ${r.covers} pers.`, mailResto(st, r, appLink(slug, '#/resa')),
     (shared && e !== shared) ? shared : r.from_email));
   const res = await Promise.allSettled(jobs);
   return { ok: true, sent: res.filter(x => x.status === 'fulfilled').length };
@@ -376,10 +391,56 @@ async function contactMessage(env, b) {
   if (email) await sb(env, 'rpc/resa_upsert_client', { method: 'POST', body: {
     p_slug: slug, p_email: email, p_phone: normPhone(phone) || '', p_name: name, p_optin: b.optin === true } }).catch(() => {});
   const to = [...new Set([st.notify_email, env.ADMIN_EMAIL].filter(Boolean).join(',').split(/[,;\s]+/).filter(Boolean).map(x => x.toLowerCase()))].join(',');
-  if (to) await sendEmail(env, st, to, st.restaurant_name, `Nouveau message de ${name}`, mailMessage(st, { name, email, phone, message, optin: b.optin === true }), email || undefined).catch(() => {});
+  const link = appLink(slug, '#/messages');
+  if (to) await sendEmail(env, st, to, st.restaurant_name, `Nouveau message de ${name}`, mailMessage(st, { name, email, phone, message, optin: b.optin === true }, link), (link ? st.reply_to : email) || undefined).catch(() => {});
   return { ok: true };
 }
-const mailMessage = (st, m) => page(st.restaurant_name,
+// ── Demandes : chaque geste est signé (qui, quand) ; la réponse part au nom du resto, signée par la personne ──
+// Pour l'instant seulement sur les copies de test (préview) : le site en ligne garde l'ancien fonctionnement jusqu'à « publie ».
+const appLink = (slug, hash) => /-test$/.test(slug) ? `https://drevici-preview.beltab.app/admin${hash}` : '';
+const NAME_CACHE = new Map();
+async function actorName(env, who) {
+  const c = NAME_CACHE.get(who.id); if (c) return c;
+  let n = '';
+  try { const u = await authAdmin(env, `users/${enc(who.id)}`); n = (u && u.user_metadata && u.user_metadata.prenom) || ''; } catch (e) {}
+  n = n || String(who.email || '').split('@')[0];
+  NAME_CACHE.set(who.id, n); return n;
+}
+async function demandeAct(env, slug, who, b) {
+  const kind = b.kind === 'resa' ? 'resa' : 'msg', ref = String(b.ref || '').slice(0, 80), action = String(b.action || '');
+  if (!ref || !['take', 'reply', 'done', 'reopen'].includes(action)) return { ok: false, error: 'demande invalide' };
+  const name = await actorName(env, who);
+  let body = null;
+  if (kind === 'msg') {
+    const rows = await sb(env, `contact_messages?id=eq.${enc(ref)}&client_slug=eq.${enc(slug)}&select=*`);
+    const m = rows && rows[0]; if (!m) return { ok: false, error: 'message introuvable' };
+    if (action === 'reply') {
+      const text = String(b.text || '').trim().slice(0, 4000);
+      if (!text) return { ok: false, error: 'réponse vide' };
+      if (!m.email) return { ok: false, error: 'pas d’email pour ce client : appelez-le' };
+      const st = await settings(env, slug); if (!st) return { ok: false, error: 'restaurant non configuré' };
+      await sendEmail(env, st, m.email, m.name, `Réponse de ${st.restaurant_name}`, mailReply(st, m, text, name));
+      body = text;
+    }
+    const status = action === 'take' ? (m.status === 'new' ? 'read' : m.status) : action === 'reopen' ? 'read' : 'done';
+    if (status !== m.status) await sb(env, `contact_messages?id=eq.${enc(ref)}&client_slug=eq.${enc(slug)}`, { method: 'PATCH', body: { status } }).catch(() => {});
+  } else if (action === 'reply') return { ok: false, error: 'réponse aux réservations : bientôt' };
+  const ev = { client_slug: slug, kind, ref, action, actor_email: String(who.email || '').toLowerCase(), actor_name: name, body };
+  await sb(env, 'request_events', { method: 'POST', body: ev });
+  return { ok: true, event: Object.assign({ created_at: new Date().toISOString() }, ev) };
+}
+const mailReply = (st, m, text, name) => page(st.restaurant_name,
+  `<p>Bonjour ${esc(String(m.name || '').split(' ')[0])},</p>
+   <div style="white-space:pre-line;font-size:15px">${esc(text)}</div>
+   <p style="margin-top:18px">${esc(name)}<br><span style="color:#6b7080">${esc(st.restaurant_name)}</span></p>
+   <div style="border-left:3px solid #e2ded6;padding:6px 12px;margin-top:18px;color:#6b7080;font-size:13.5px;white-space:pre-line">Votre message :\n${esc(m.message)}</div>`);
+const mailMessage = (st, m, link) => link ? page(st.restaurant_name,
+  `<p><b>Nouveau message depuis le site</b></p>
+   <div style="background:#f6f4f0;border-radius:12px;padding:14px 16px;margin:12px 0;white-space:pre-line;font-size:15px">${esc(m.message)}</div>
+   <table style="border-collapse:collapse;font-size:15px">${line('De', m.name)}</table>
+   <p style="margin:18px 0 6px"><a href="${esc(link)}" style="display:inline-block;background:#10285e;color:#fff;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:12px">Répondre depuis l’app</a></p>
+   <p style="color:#6b7080;font-size:13.5px">Répondez depuis l’app, pas par email : toute l’équipe voit qui a pris la demande et ce qui a été répondu.</p>`) : mailMessageOld(st, m);
+const mailMessageOld = (st, m) => page(st.restaurant_name,
   `<p><b>Nouveau message depuis le site</b></p>
    <div style="background:#f6f4f0;border-radius:12px;padding:14px 16px;margin:12px 0;white-space:pre-line;font-size:15px">${esc(m.message)}</div>
    <table style="border-collapse:collapse;font-size:15px">${line('De', m.name)}${m.email ? line('Email', m.email) : ''}${m.phone ? line('Téléphone', m.phone) : ''}${line('Offres', m.optin ? 'accepte de recevoir les offres' : 'non')}</table>
@@ -482,11 +543,13 @@ const mailClient = (st, r) => page(st.restaurant_name,
 const mailReminder = (st, r) => page(st.restaurant_name,
   `<p>Bonjour ${esc(firstName(r.from_name))},</p><p>Petit rappel : nous vous attendons ${when(r)}.</p>${details(r)}
    <p>Un empêchement ? Répondez à cet email${st.phone ? ` ou appelez-nous au ${esc(st.phone)}` : ''}, votre table pourra profiter à d'autres.</p>${infos(st)}`);
-const mailResto = (st, r) => page(st.restaurant_name,
+const mailResto = (st, r, link) => page(st.restaurant_name,
   `<p><b>Nouvelle réservation</b></p>${details(r)}
-   <table style="border-collapse:collapse;font-size:15px">${line('Client', r.from_name)}${line('Email', r.from_email)}${line('Téléphone', r.phone)}
+   <table style="border-collapse:collapse;font-size:15px">${line('Client', r.from_name)}${link ? '' : line('Email', r.from_email)}${line('Téléphone', r.phone)}
    ${line('Offres', r.marketing_optin ? 'accepte de recevoir les offres' : 'non')}</table>
-   <p style="color:#6b7080;font-size:13.5px">Répondre à cet email écrit directement au client.</p>`);
+   ${link ? `<p style="margin:18px 0 6px"><a href="${esc(link)}" style="display:inline-block;background:#10285e;color:#fff;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:12px">Voir la réservation et attribuer une table</a></p>
+   <p style="color:#6b7080;font-size:13.5px">Vérifiez la réservation dans l’app. Une question du client ? Répondez depuis l’app, pas par email : toute l’équipe voit qui a répondu.</p>`
+   : '<p style="color:#6b7080;font-size:13.5px">Répondre à cet email écrit directement au client.</p>'}`);
 function page(title, inner) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>:root{color-scheme:light only;supported-color-schemes:light only}</style></head><body style="margin:0;background:#f5f3ef;font-family:-apple-system,Segoe UI,Inter,Arial,sans-serif;color:#16181d">
   <div style="max-width:520px;margin:0 auto;padding:28px 18px"><div style="text-align:center;font-family:Georgia,serif;font-size:24px;font-weight:700;letter-spacing:.03em;color:#10285e;margin-bottom:18px">${esc(title)}</div>

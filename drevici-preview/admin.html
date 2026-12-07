@@ -1257,6 +1257,13 @@ input.in.hr{width:76px;text-align:center;padding:8px 10px;font-size:15px;font-we
 .msg-ct{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.msg-ct div{border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;font-size:14px;word-break:break-all}.msg-ct small{display:block;color:var(--mut);font-size:11.5px;font-weight:600;margin-bottom:2px}
 .msg-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.msg-acts .btn{text-decoration:none}.msg-acts .btn.w{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px #e3ded5}.msg-acts .msg-ok{background:#e3f5ea;color:#1f9d55}
 .msg-del{border:0;background:none;color:#d33;font:700 13.5px Inter,sans-serif;cursor:pointer;margin-left:auto;padding:8px}
+.dm-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dm-hd .dm-c{margin:0}
+.dm-c{display:inline-block;font-style:normal;font:700 11.5px Inter,sans-serif;border-radius:999px;padding:3px 9px;margin-top:6px}.dm-c.n{background:#fff1dc;color:#a35a00}.dm-c.t{background:#e3ecfb;color:#1f4fb8}.dm-c.d{background:#e3f5ea;color:#1f9d55}
+.dm-tl{display:flex;flex-direction:column;gap:10px;margin:14px 0 4px}.dm-tl:empty{display:none}
+.dm-ev{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:7px;flex-wrap:wrap}.dm-ev b{color:var(--ink)}.dm-ev span{font-size:11.5px;color:#a3a7b1}.dm-ev i{width:8px;height:8px;border-radius:50%;background:#1f4fb8}.dm-ev i.done{background:#1f9d55}.dm-ev i.reopen{background:#a35a00}
+.dm-out{align-self:flex-end;max-width:85%}.dm-out small{display:block;text-align:right;color:var(--mut);font-size:11.5px;margin-bottom:4px}.dm-out div{background:#10285e;color:#fff;border-radius:16px 16px 6px 16px;padding:12px 15px;font-size:14.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.dm-rep{margin-top:18px;border-top:1px solid var(--line);padding-top:16px;display:grid;gap:8px}.dm-rep label{font-size:12.5px;color:var(--mut);font-weight:600}.dm-rep textarea{width:100%;box-sizing:border-box;border:1.5px solid #e3ded5;border-radius:14px;padding:12px 14px;font:15px/1.5 Inter,sans-serif;resize:vertical;min-height:96px}.dm-rep .btn{justify-self:end}
+.dm-no{color:var(--mut);font-size:13.5px;margin-top:14px}
 .msg-empty{color:var(--mut);font-size:14px;padding:20px}.msg-box1{background:#fff;border-radius:22px;box-shadow:0 0 0 1px var(--line)}
 @media(max-width:899px){.msgd{border-radius:18px;padding:14px 16px}.msg-det{padding:18px}.msg-ct{grid-template-columns:1fr}.msg-del{margin-left:0}}
 
@@ -1797,6 +1804,7 @@ async function loadSide(){
   await loadBoost();
   rcCounts();
   MSGS=await q(sb.from('contact_messages').select('*').eq('client_slug',CL_SLUG).order('created_at',{ascending:false}).limit(300),'messages');
+  dmLoad();
   render();
   loadStats(7);
 }
@@ -2937,17 +2945,31 @@ const msgIni=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[
 function msgDash(){ const nw=MSGS.filter(m=>m.status==='new'); if(!nw.length) return '';
   return `<section class="msgd"><a class="msgd-h" href="#/messages"><span class="ico">${I('chat')}</span><b>Messages</b><span class="msgd-n">${nw.length} nouveau${nw.length>1?'x':''}</span><span class="more">Tout voir →</span></a>
     ${nw.slice(0,3).map(m=>`<a class="msgd-r" href="#/messages" data-act="msgOpen" data-id="${esc(m.id)}"><b>${esc(m.name)}</b><span>${esc(m.message).slice(0,90)}</span><em>${esc(msgAgo(m.created_at))}</em></a>`).join('')}</section>`; }
-function msgItem(m,on){ return `<button type="button" class="msg-it${on?' on':''}${m.status!=='new'?' rd':''}" data-act="msgOpen" data-id="${esc(m.id)}"><span class="msg-av">${esc(msgIni(m.name))}</span><span class="msg-t"><b>${m.status==='new'?'<i class="msg-dot"></i>':''}${esc(m.name)}</b><small>${esc(m.message)}</small></span><span class="msg-h">${esc(msgAgo(m.created_at))}${m.status==='done'?'<em>Traité</em>':''}</span></button>`; }
-function msgDetail(m){ const rn=DATA.restaurantName||'';
-  const mail=m.email?`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent('Votre message à '+rn)}&body=${encodeURIComponent('Bonjour '+String(m.name||'').split(' ')[0]+',\n\n\n\n— '+rn+'\n\n> '+String(m.message||'').replace(/\n/g,'\n> '))}`:'';
+// ══ Demandes : historique signé (qui a pris, répondu, traité) via resa.beltab.app/demande/* ══
+let EVTS=[];
+const dmHead=()=>({'Authorization':'Bearer '+(SESSION&&SESSION.access_token||''),'Content-Type':'application/json'});
+async function dmLoad(){ try{ const r=await fetch(NOTIFY_URL+'/demande/log',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG})}); const j=await r.json(); if(j&&j.ok){ EVTS=j.events||[]; if(PG==='messages'||PG==='dash') render(); } }catch(e){} }
+const dmEv=(kind,ref)=>EVTS.filter(e=>e.kind===kind&&String(e.ref)===String(ref));
+function dmState(m){ let st=m.status==='done'?'done':'new', by='';
+  dmEv('msg',m.id).forEach(e=>{ if(e.action==='take'){ st='taken'; by=e.actor_name; } else if(e.action==='reply'||e.action==='done'){ st='done'; by=e.actor_name; } else if(e.action==='reopen'){ st='new'; by=''; } });
+  return {st,by}; }
+const dmChip=s=>s.st==='new'?'<em class="dm-c n">Nouvelle</em>':s.st==='taken'?`<em class="dm-c t">Prise par ${esc(s.by)}</em>`:`<em class="dm-c d">Traitée${s.by?' par '+esc(s.by):''}</em>`;
+const dmT=v=>{ const t=new Date(v); return t.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' à '+t.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}).replace(':',' h '); };
+function msgItem(m,on){ const s=dmState(m); return `<button type="button" class="msg-it${on?' on':''}${s.st!=='new'?' rd':''}" data-act="msgOpen" data-id="${esc(m.id)}"><span class="msg-av">${esc(msgIni(m.name))}</span><span class="msg-t"><b>${s.st==='new'?'<i class="msg-dot"></i>':''}${esc(m.name)}</b><small>${esc(m.message)}</small>${dmChip(s)}</span><span class="msg-h">${esc(msgAgo(m.created_at))}</span></button>`; }
+function msgDetail(m){ const rn=DATA.restaurantName||'', s=dmState(m);
   const tel=m.phone?String(m.phone).replace(/[^\d+]/g,''):'';
-  const d=new Date(m.created_at);
-  return `<div class="msg-det"><h2>${esc(m.name)}</h2><div class="msg-meta">${esc(tbCap(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})))} à ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}).replace(':',' h ')} · depuis le site</div>
+  const d=new Date(m.created_at), id=esc(m.id);
+  const lab={take:'s’en occupe',done:'a marqué la demande traitée',reopen:'a remis la demande à traiter'};
+  const tl=dmEv('msg',m.id).map(e=>e.action==='reply'
+    ?`<div class="dm-out"><small>${esc(e.actor_name)} · ${esc(e.actor_email)} · ${esc(dmT(e.created_at))}</small><div>${esc(e.body)}</div></div>`
+    :`<div class="dm-ev"><i class="${esc(e.action)}"></i><b>${esc(e.actor_name)}</b> ${lab[e.action]||''} · ${esc(dmT(e.created_at))}<span>${esc(e.actor_email)}</span></div>`).join('');
+  return `<div class="msg-det"><div class="dm-hd"><h2>${esc(m.name)}</h2>${dmChip(s)}</div><div class="msg-meta">${esc(tbCap(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})))} à ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}).replace(':',' h ')} · depuis le site</div>
     <div class="msg-body">${esc(m.message)}</div>
+    <div class="dm-tl">${tl}</div>
     <div class="msg-ct">${m.email?`<div><small>Email</small>${esc(m.email)}</div>`:''}${m.phone?`<div><small>Téléphone</small>${esc(m.phone)}</div>`:''}</div>
-    <div class="msg-acts">${mail?`<a class="btn" href="${esc(mail)}">Répondre par email</a>`:''}${tel?`<a class="btn w" href="tel:${esc(tel)}">Appeler</a>`:''}
-      ${m.status==='done'?`<button type="button" class="btn w" data-act="msgSet" data-id="${esc(m.id)}" data-v="read">Remettre à traiter</button>`:`<button type="button" class="btn msg-ok" data-act="msgSet" data-id="${esc(m.id)}" data-v="done">Marquer comme traité</button>`}
-      <button type="button" class="msg-del" data-act="msgDel" data-id="${esc(m.id)}">Supprimer</button></div></div>`; }
+    <div class="msg-acts">${s.st==='new'?`<button type="button" class="btn" data-act="msgGo" data-id="${id}" data-v="take">Je m’en occupe</button>`:''}${s.st==='taken'?`<button type="button" class="btn msg-ok" data-act="msgGo" data-id="${id}" data-v="done">Marquer traitée</button>`:''}${s.st==='done'?`<button type="button" class="btn w" data-act="msgGo" data-id="${id}" data-v="reopen">Remettre à traiter</button>`:''}${tel?`<a class="btn w" href="tel:${esc(tel)}">Appeler</a>`:''}
+      <button type="button" class="msg-del" data-act="msgDel" data-id="${id}">Supprimer</button></div>
+    ${m.email?`<div class="dm-rep"><label for="dmTxt">Répondre au client · envoyé au nom de ${esc(rn)}, signé de votre prénom</label><textarea id="dmTxt" rows="4" placeholder="Votre réponse…"></textarea><button type="button" class="btn" data-act="msgSend" data-id="${id}">Envoyer la réponse</button></div>`:`<p class="dm-no">Pas d’email laissé : appelez le client, puis marquez la demande traitée.</p>`}</div>`; }
 function pageMessages(){ const nw=msgNew(), sel=MSGS.find(m=>String(m.id)===String(UI.msel));
   const head=mtop('Tableau de bord','dash')+crumb(sel&&isMob()?[['Messages','messages'],[esc(sel.name)]]:[['Messages']]);
   if(isMob()&&sel) return head+`<section class="msg-box1">${msgDetail(sel)}</section>`;
@@ -2955,6 +2977,14 @@ function pageMessages(){ const nw=msgNew(), sel=MSGS.find(m=>String(m.id)===Stri
   return head+ph('',`${nw?`${nw} nouveau${nw>1?'x':''} · `:''}les messages envoyés depuis votre site`,'')+
     `<section class="msg-in${isMob()?' mob':''}"><div class="msg-ls">${list}</div>${isMob()?'':`<div class="msg-rt">${sel?msgDetail(sel):(MSGS.length?'<p class="msg-empty">Choisissez un message.</p>':'')}</div>`}</section>`; }
 async function msgAct(a,d){ const m=MSGS.find(x=>String(x.id)===String(d.id));
+  if(a==='msgGo'||a==='msgSend'){ const ta=document.getElementById('dmTxt'), txt=a==='msgSend'&&ta?ta.value:'';
+    if(a==='msgSend'&&!txt.trim()){ toast('Écrivez votre réponse'); return; }
+    if(a==='msgSend'&&!confirm('Envoyer cette réponse au client ?')) return;
+    try{ const r=await fetch(NOTIFY_URL+'/demande/act',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,kind:'msg',ref:String(d.id),action:a==='msgSend'?'reply':d.v,text:txt})});
+      const j=await r.json().catch(()=>({})); if(!r.ok||!j.ok) throw new Error(j.error||('erreur '+r.status));
+      EVTS.push(j.event); const ac=j.event.action; if(m) m.status=ac==='take'?(m.status==='new'?'read':m.status):ac==='reopen'?'read':'done';
+      toast(ac==='reply'?'Réponse envoyée':ac==='take'?'Vous vous en occupez':ac==='done'?'Demande traitée':'Demande remise à traiter'); render();
+    }catch(e){ toast('⚠ '+e.message); } return; }
   if(a==='msgOpen'){ UI.msel=d.id; if(PG!=='messages') location.hash='#/messages'; if(m&&m.status==='new'){ m.status='read'; render(); sb.from('contact_messages').update({status:'read',read_at:new Date().toISOString()}).eq('id',m.id).then(()=>{}); } else render(); if(isMob()) window.scrollTo(0,0); return; }
   if(a==='msgSet'&&m){ m.status=d.v; render(); const {error}=await sb.from('contact_messages').update({status:d.v}).eq('id',m.id); toast(error?'⚠ '+error.message:d.v==='done'?'Message traité':'Message remis à traiter'); return; }
   if(a==='msgDel'&&m){ if(!confirm('Supprimer ce message ?')) return; const {error}=await sb.from('contact_messages').delete().eq('id',m.id); if(error){ toast('⚠ '+error.message); return; } MSGS=MSGS.filter(x=>x!==m); UI.msel=null; toast('Message supprimé'); render(); } }
