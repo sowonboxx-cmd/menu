@@ -408,7 +408,7 @@ async function actorName(env, who) {
 }
 async function demandeAct(env, slug, who, b) {
   const kind = b.kind === 'resa' ? 'resa' : 'msg', ref = String(b.ref || '').slice(0, 80), action = String(b.action || '');
-  if (!ref || !['take', 'reply', 'done', 'reopen'].includes(action)) return { ok: false, error: 'demande invalide' };
+  if (!ref || !['read', 'take', 'reply', 'done', 'reopen'].includes(action)) return { ok: false, error: 'demande invalide' };
   const name = await actorName(env, who);
   let body = null;
   if (kind === 'msg') {
@@ -422,7 +422,9 @@ async function demandeAct(env, slug, who, b) {
       await sendEmail(env, st, m.email, m.name, `Réponse de ${st.restaurant_name}`, mailReply(st, m, text, name));
       body = text;
     }
-    const status = action === 'take' ? (m.status === 'new' ? 'read' : m.status) : action === 'reopen' ? 'read' : 'done';
+    // « read » (première ouverture) : enregistré une seule fois par message, sinon on ne garde pas de trace.
+    if (action === 'read' && m.status !== 'new') return { ok: true, event: null };
+    const status = (action === 'take' || action === 'read') ? (m.status === 'new' ? 'read' : m.status) : action === 'reopen' ? 'read' : 'done';
     if (status !== m.status) await sb(env, `contact_messages?id=eq.${enc(ref)}&client_slug=eq.${enc(slug)}`, { method: 'PATCH', body: { status } }).catch(() => {});
   } else if (action === 'reply') return { ok: false, error: 'réponse aux réservations : bientôt' };
   const ev = { client_slug: slug, kind, ref, action, actor_email: String(who.email || '').toLowerCase(), actor_name: name, body };
