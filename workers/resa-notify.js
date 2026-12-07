@@ -390,8 +390,10 @@ async function contactMessage(env, b) {
   // Case cochée (jamais pré-cochée) : la personne entre dans la base clients avec son accord, comme à la réservation.
   if (email) await sb(env, 'rpc/resa_upsert_client', { method: 'POST', body: {
     p_slug: slug, p_email: email, p_phone: normPhone(phone) || '', p_name: name, p_optin: b.optin === true } }).catch(() => {});
-  const to = [...new Set([st.notify_email, env.ADMIN_EMAIL].filter(Boolean).join(',').split(/[,;\s]+/).filter(Boolean).map(x => x.toLowerCase()))].join(',');
   const link = appLink(slug, '#/messages');
+  // Nouveau fonctionnement (07/12/2026) : l'alerte d'un message part sur la seule boîte commune du resto (reply_to) ; on répond dans l'app.
+  const to = link && st.reply_to ? String(st.reply_to).toLowerCase()
+    : [...new Set([st.notify_email, env.ADMIN_EMAIL].filter(Boolean).join(',').split(/[,;\s]+/).filter(Boolean).map(x => x.toLowerCase()))].join(',');
   if (to) await sendEmail(env, st, to, st.restaurant_name, `Nouveau message de ${name}`, mailMessage(st, { name, email, phone, message, optin: b.optin === true }, link), (link ? st.reply_to : email) || undefined).catch(() => {});
   return { ok: true };
 }
