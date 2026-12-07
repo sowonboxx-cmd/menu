@@ -1986,7 +1986,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&UI.info){ UI.info=
 window.addEventListener('hashchange',()=>{ parseHash(); UI.tbm=''; UI.delc=null; UI.info=null; UI.igPick=false; render(); scrollTo(0,0); jumpToBlock(); });
 function jumpToBlock(){ if(!(PG==='etab'||PG==='site')||!ARG) return; if(PG==='etab'&&matchMedia('(max-width:899px)').matches) return; const el=document.getElementById('b-'+ARG); if(!el) return; el.scrollIntoView({block:'start',behavior:'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
 
-const NAV=[['dash','stats','Tableau de bord'],['resa','resa','Réservations'],['resa/esp','table','Ma salle'],['clients','users','Clients'],['messages','chat','Demandes'],['emails','mail','Emails'],['carte','carte','Ma carte'],['menus','spe','Mes menus'],['stats','vue','Statistiques']];
+const NAV=[['dash','stats','Tableau de bord'],['resa','resa','Réservations'],['resa/esp','table','Ma salle'],['clients','users','Clients'],['messages','chat','Messages'],['emails','mail','Emails'],['carte','carte','Ma carte'],['menus','spe','Mes menus'],['stats','vue','Statistiques']];
 const NAVS=[['equipe','users','Équipe'],['app','lune','Apparence'],['secu','sauv','Sécurité']];
 // ══ Formules : qui a accès à quoi ══
 // Les interrupteurs viennent de workers/tenants.js (OFFERS par formule + réglages du restaurant) ;
@@ -2155,7 +2155,7 @@ function dash(){
   const am=applyAppearance();
   const mhome=`<section class="mhome full">
     <div class="mlist mbig">${[['carte','carte','Ma carte','Tous vos plats et vos boissons','#1E5AA8'],['menus','spe','Mes menus','Menu midi, menu soir, formules','#B4561B']].map(mrow).join('')}</div>
-    <div class="msec">Mon restaurant</div><div class="mlist">${[['clients','users','Mes clients','Base clients · Envoyer un email','#0F766E'],['messages','chat','Demandes',msgNew()?`${msgNew()} nouveau${msgNew()>1?'x':''} message${msgNew()>1?'s':''}`:'Les messages de votre site','#B45309'],['resa/esp','table','Ma salle','Salle et tables · Services · Table Boost','#2E7D4F'],['comm','mail','Communication','Réseaux sociaux · Table Boost · Emails','#7B3FB8']].map(mrow).join('')}</div>
+    <div class="msec">Mon restaurant</div><div class="mlist">${[['clients','users','Mes clients','Base clients · Envoyer un email','#0F766E'],['messages','chat','Messages',msgNew()?`${msgNew()} nouveau${msgNew()>1?'x':''} message${msgNew()>1?'s':''}`:'Les messages de votre site','#B45309'],['resa/esp','table','Ma salle','Salle et tables · Services · Table Boost','#2E7D4F'],['comm','mail','Communication','Réseaux sociaux · Table Boost · Emails','#7B3FB8']].map(mrow).join('')}</div>
     <div class="msec">Réglages</div><div class="mlist">${[['etab','etab','Mon établissement','Informations générales','#2E7D4F'],['site','acc','Mon site','Accueil · Menu · Couleurs','#C0392B']].map(mrow).join('')}</div>
     <div class="msec">Autres</div><div class="mlist">${[['stats','vue','Statistiques','Visites du site · QR table · offres','#0E8A8A'],['equipe','users','Équipe','Comptes admin et staff · accès','#3A5A8C'],['secu','sauv','Sécurité','Sauvegardes · Historique','#6B7080'],['compte','compte','Mon compte','Mot de passe · Se déconnecter','#1E5AA8']].map(mrow).join('')}</div>
     <div class="msec">Thème</div><div class="mlist"><div class="mli"><span class="mic" style="color:#6E56CF">${I('lune')}</span><span class="mtx"><b>Apparence</b></span><label class="msel">${{clair:'Clair',sombre:'Sombre',systeme:'Système'}[am]}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg><select data-act="appSel" aria-label="Apparence">${[['systeme','Système'],['clair','Clair'],['sombre','Sombre']].map(([k,l])=>`<option value="${k}"${am===k?' selected':''}>${l}</option>`).join('')}</select></label></div></div>
@@ -3019,8 +3019,8 @@ function msgDetail(m){ const rn=DATA.restaurantName||'', s=dmState(m), id=esc(m.
     <div class="cx-body" id="cxBody">${body}</div>
     ${m.email?`<div class="cx-comp"><label for="dmTxt" class="cx-sr">Répondre à ${esc(m.name)}</label><textarea id="dmTxt" rows="1" placeholder="${isMob()?'Votre réponse…':'Répondre au nom de '+esc(rn)+'…'}"></textarea><button type="button" class="cx-send" data-act="msgSend" data-id="${id}" aria-label="Envoyer">${SEND_SVG}<span>Envoyer</span></button></div><p class="cx-note">Envoyé au nom de ${esc(rn)}, signé de votre prénom. Toute l’équipe voit la réponse ici.</p>`
       :`<p class="cx-note pad">Pas d’email laissé : appelez le client, puis marquez la demande traitée.</p>`}${pop}</div>`; }
-function pageMessages(){ const sel=MSGS.find(m=>String(m.id)===String(UI.msel)), tab=UI.mtab||'todo';
-  const head=mtop('Tableau de bord','dash')+crumb(sel&&isMob()?[['Demandes','messages'],[esc(sel.name)]]:[['Demandes']]);
+function pageMessages(){ UI.msel=ARG||(isMob()?null:UI.msel); const sel=MSGS.find(m=>String(m.id)===String(UI.msel)), tab=UI.mtab||'todo';
+  const head=(sel&&isMob()?mtop('Messages','messages'):mtop('Tableau de bord','dash'))+crumb(sel&&isMob()?[['Messages','messages'],[esc(sel.name)]]:[['Messages']]);
   if(isMob()&&sel) return head+`<section class="cx mob1">${msgDetail(sel)}</section>`;
   const st=m=>dmState(m).st, n={todo:MSGS.filter(m=>st(m)==='new').length,taken:MSGS.filter(m=>st(m)==='taken').length,done:MSGS.filter(m=>st(m)==='done').length,all:MSGS.length};
   const inTab=m=>tab==='all'||(tab==='todo'&&st(m)==='new')||(tab==='taken'&&st(m)==='taken')||(tab==='done'&&st(m)==='done');
@@ -3040,7 +3040,7 @@ async function msgAct(a,d){ const m=MSGS.find(x=>String(x.id)===String(d.id));
       EVTS.push(j.event); const ac=j.event.action; if(m) m.status=ac==='take'?(m.status==='new'?'read':m.status):ac==='reopen'?'read':'done';
       setTimeout(cxBottom,0); toast(ac==='reply'?'Réponse envoyée':ac==='take'?'Vous vous en occupez':ac==='done'?'Demande traitée':'Demande remise à traiter'); render();
     }catch(e){ toast('⚠ '+e.message); } return; }
-  if(a==='msgOpen'){ UI.minfo=null; setTimeout(cxBottom,0); UI.msel=d.id; if(PG!=='messages') location.hash='#/messages'; if(m&&m.status==='new'){ m.status='read'; render(); sb.from('contact_messages').update({status:'read',read_at:new Date().toISOString()}).eq('id',m.id).then(()=>{}); } else render(); if(isMob()) window.scrollTo(0,0); return; }
+  if(a==='msgOpen'){ UI.minfo=null; setTimeout(cxBottom,0); UI.msel=d.id; if(location.hash!=='#/messages/'+d.id) history[isMob()?'pushState':'replaceState'](null,'','#/messages/'+d.id); PG='messages'; ARG=String(d.id); if(m&&m.status==='new'){ m.status='read'; render(); sb.from('contact_messages').update({status:'read',read_at:new Date().toISOString()}).eq('id',m.id).then(()=>{}); } else render(); if(isMob()) window.scrollTo(0,0); return; }
   if(a==='msgSet'&&m){ m.status=d.v; render(); const {error}=await sb.from('contact_messages').update({status:d.v}).eq('id',m.id); toast(error?'⚠ '+error.message:d.v==='done'?'Message traité':'Message remis à traiter'); return; }
   if(a==='msgDel'&&m){ if(!confirm('Supprimer ce message ?')) return; const {error}=await sb.from('contact_messages').delete().eq('id',m.id); if(error){ toast('⚠ '+error.message); return; } MSGS=MSGS.filter(x=>x!==m); UI.msel=null; toast('Message supprimé'); render(); } }
 // ══ Table Boost : remplir les services creux avec une offre traçable (code court = « UTM ») ══
