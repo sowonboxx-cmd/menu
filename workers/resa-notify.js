@@ -589,7 +589,13 @@ async function sendEmail(env, st, to, toName, subject, html, replyTo, unsubUrl) 
   if (rt) body.replyTo = { email: rt };
   // Désinscription en 1 clic dans Gmail / Apple Mail (en plus du lien en bas de l'email).
   if (unsubUrl) body.headers = { 'List-Unsubscribe': `<${unsubUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
-  const r = await fetch(BREVO + '/smtp/email', { method: 'POST', headers: brevoHeaders(env), body: JSON.stringify(body) });
+  let r = await fetch(BREVO + '/smtp/email', { method: 'POST', headers: brevoHeaders(env), body: JSON.stringify(body) });
+  // Filet de sécurité : si Brevo refuse l'adresse de réponse spéciale, l'email part quand même avec la boîte du resto.
+  if (!r.ok && r.status === 400 && rt && rt !== st.reply_to) {
+    const err = await r.text(); console.log('replyTo refusé', rt, err);
+    if (st.reply_to) body.replyTo = { email: st.reply_to }; else delete body.replyTo;
+    r = await fetch(BREVO + '/smtp/email', { method: 'POST', headers: brevoHeaders(env), body: JSON.stringify(body) });
+  }
   if (!r.ok) throw new Error('Brevo email ' + r.status + ' ' + await r.text());
 }
 async function sendSms(env, st, phone, content) {
