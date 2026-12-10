@@ -3664,7 +3664,14 @@ const EMT={
 };
 function emState(tpl){ if(!UI.em||UI.em.tpl!==tpl) UI.em={tpl,f:{...(EMT[tpl].s[0])},seg:'all'}; return UI.em; }
 function allDishes(){ const out=[]; (DATA.tabs||[]).forEach(t=>(t.cards||[]).forEach(c=>(c.dishes||[]).forEach(d=>{ const n=tr(d.name); if(n) out.push({name:n,desc:tr(d.desc)||'',price:d.priceType==='dual'?(d.p1||'')+' €':(d.price||''),img:d.img||''}); }))); return out; }
-function emFull(){ const e=UI.em; return {...e.f,color:(DATA.brandColors||{}).primary||'#10285e',font:DATA.restoFont||'Playfair Display',link:SITE_URL}; }
+// Menu de la semaine : on reprend un menu de « Mes menus » (titre, texte, rubriques et plats) en un clic.
+function emFromFormule(fo){ const ZW='\u200b', out=[];
+  (fo.tabs||[]).forEach(t=>{ const lb=String(tr(t.label)||'').trim(); if(lb) out.push('# '+lb);
+    (t.cards||[]).forEach(c=>(c.dishes||c.items||[]).forEach(d=>{ const n=String(tr(d.name)||'').trim(); if(!n) return; let pr=String(d.price||'').trim();
+      if(/^\d+([.,]\d+)?\s*€?$/.test(pr)) out.push(n+' – '+pr.replace(/\s*€$/,'')); else if(pr){ if(/^\+\s*\d+([.,]\d+)?$/.test(pr)) pr=pr+' €'; out.push(n+' · '+pr+ZW); } else out.push(/\d$/.test(n)?n+ZW:n); })); });
+  // le même style que le menu : sa police et la couleur de son titre
+  return {title:fo.title||fo.name||'Le menu de la semaine',text:String(fo.freeText||'').trim(),items:out.join('\n'),font:fo.instaFont||'',color:/^#[0-9a-f]{6}$/i.test(fo.instaTitleColor||'')?fo.instaTitleColor:''}; }
+function emFull(){ const e=UI.em; return {...e.f,color:e.f.color||(DATA.brandColors||{}).primary||'#10285e',font:e.f.font||DATA.restoFont||'Playfair Display',link:SITE_URL}; }
 let emT=null;
 function emPreview(now){ clearTimeout(emT); emT=setTimeout(async()=>{ const fr=document.getElementById('emPrev'); if(!fr||!UI.em) return;
   try{ const j=await napi('/campaign/preview',{tpl:UI.em.tpl,f:emFull()}); fr.srcdoc=j.html; fr.onload=()=>{ try{ fr.style.height=(fr.contentDocument.documentElement.scrollHeight+4)+'px'; }catch(e){} }; }
@@ -3676,6 +3683,8 @@ function pageEmails(){
   const t=EMT[ARG], e=emState(ARG), f=e.f;
   const sug=`<div class="emsug">${t.s.map((s,i)=>`<button class="clchip" data-act="emSug" data-i="${i}">${I('tap')}${esc(s.title)}</button>`).join('')}</div>`;
   const dishes=t.dish?allDishes():[];
+  const fos=ARG==='menu'?(DATA.formules||[]).filter(x=>(x.tabs||[]).length):[];
+  const msel=fos.length?fld('Reprendre un de mes menus',`<select class="in" data-emmenu="1"><option value="">Choisir dans Mes menus</option>${fos.map(x=>`<option value="${esc(x.id)}" ${e.fromMenu===x.id?'selected':''}>${esc(x.name||x.title||'Menu')}</option>`).join('')}</select>`)+'<p class="emnote" style="margin:-4px 0 12px">Le titre, le texte et les plats sont repris. Vous pouvez encore tout modifier en dessous.</p>':'';
   const dsel=t.dish?fld('Le plat',`<select class="in" data-emdish="1"><option value="">Choisir un plat de votre carte</option>${dishes.map((d,i)=>`<option value="${i}" ${f.dish&&f.dish.name===d.name?'selected':''}>${esc(d.name)}${d.price?' · '+esc(d.price):''}</option>`).join('')}</select>`):'';
   const fields=t.f.map(([k,l,ta])=>fld(l,ta?`<textarea class="in" rows="${k==='items'?6:3}" data-em="${k}">${esc(f[k]||'')}</textarea>`:`<input class="in" value="${esc(f[k]||'')}" data-em="${k}">`)).join('');
   const img=t.img?`<div class="emimg">${f.image?`<img src="${esc(f.image)}" alt="">`:`<span>${I('acc')}</span>`}<div><b>Photo</b><small>${f.image?'Elle apparaît en haut de l\'email':'Facultatif, mais ça change tout'}</small></div><label class="btn w">${f.image?'Changer':'Ajouter'}<input type="file" accept="image/*" hidden data-emimg="1"></label>${f.image?'<button class="lk red" data-act="emImgDel">Retirer</button>':''}</div>`:'';
@@ -3685,7 +3694,7 @@ function pageEmails(){
   const rl=opt.filter(c=>inSeg(c,e.seg));
   const conf=UI.emConfirm?`<div class="emconf"><span>Envoyer à <b>${n} client${n>1?'s':''}</b> (${esc((SEGS.find(x=>x[0]===e.seg)||[])[1]||'')}) ?</span><button class="btn g" data-act="emGo">Oui, envoyer</button><button class="btn red" data-act="emNo">Non</button></div>
     <div class="emrl"><b>Ils vont recevoir l’email :</b>${rl.slice(0,200).map(c=>`<span>${esc(c.name||'')}${c.name?' · ':''}<i>${esc(c.email)}</i></span>`).join('')}${rl.length>200?`<span>… et ${rl.length-200} autres</span>`:''}</div>`:'';
-  const left=`<section class="list pc plain"><div class="pb"><div class="emh">Suggestions</div>${sug}${dsel}${fields}${img}</div></section>
+  const left=`<section class="list pc plain"><div class="pb"><div class="emh">Suggestions</div>${msel}${sug}${dsel}${fields}${img}</div></section>
     <section class="list pc plain"><div class="pb"><div class="emh">À qui ?</div><p class="emnote">Seulement les clients qui ont accepté de recevoir vos offres.</p>${who}
     <div class="emact">${btn('M\'envoyer un test','mail','w','data-act="emTest"')}${btn(UI.emSending?'Envoi…':`Envoyer à ${n} client${n>1?'s':''}`,'mega','',`data-act="emSend" ${n&&!UI.emSending?'':'disabled'}`)}</div>${conf}</div></section>`;
   setTimeout(()=>{ const fr=document.getElementById('emPrev'); if(fr&&!fr.srcdoc) emPreview(true); },0);
@@ -4689,6 +4698,7 @@ document.addEventListener('change',async e=>{
     if(ds.tbsp){ const to=SPACES.find(o=>String(o.id)===t.value); await spRun(sb.from('restaurant_tables').update({space_id:to?to.id:t.value}).eq('id',ds.tbsp),'Table déplacée vers '+(to?to.name:'')); return; }
     if(ds.tbn){ await spRun(sb.from('restaurant_tables').update({name:t.value.trim()||null}).eq('id',ds.tbn),'Enregistré'); return; }
     if(ds.tbs){ await spRun(sb.from('restaurant_tables').update({seats:+t.value}).eq('id',ds.tbs),'Enregistré'); return; } }
+  if(e.target.dataset&&e.target.dataset.emmenu&&UI.em){ const fo=(DATA.formules||[]).find(x=>x.id===e.target.value); UI.em.fromMenu=fo?fo.id:''; if(fo) Object.assign(UI.em.f,emFromFormule(fo)); render(); emPreview(true); return; }
   if(e.target.dataset&&e.target.dataset.emdish&&UI.em){ const d=allDishes()[+e.target.value]; UI.em.f.dish=d||null; if(d&&d.img&&!UI.em.f.image) UI.em.f.image=d.img; render(); emPreview(true); return; }
   if(e.target.dataset&&e.target.dataset.emimg&&UI.em){ const u=await uploadImage(e.target.files[0],'email'); if(u){ UI.em.f.image=u; render(); emPreview(true); } return; }
   if(e.target.dataset&&e.target.dataset.hm){ e.target.value=toHM(fromHM(e.target.value)); render(); }
