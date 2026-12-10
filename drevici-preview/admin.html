@@ -1710,6 +1710,9 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 .ml-cal .wkn{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--mut,#6b7280)}.ml-cal .wkn button{border:0;background:none;cursor:pointer;font-weight:700;font-size:16px;font-family:inherit;color:inherit;padding:0 6px}
 .ml-cal .hist{background:#fff6d6;border-radius:12px;padding:9px 12px;font-size:13px;color:#6b5a2a}
 .ml-seg{display:grid!important;grid-template-columns:1fr 1fr}.ml-pos{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.ml-pos button{border:1px solid var(--line,#e5e5ea);background:none;border-radius:12px;padding:8px 0;cursor:pointer;color:var(--mut,#6b7280);display:grid;place-items:center}.ml-pos svg{width:26px;height:34px}.ml-pos rect{fill:none;stroke:currentColor;stroke-width:2}.ml-pos circle{fill:currentColor}.ml-pos button.on{border-color:var(--acc,#10285e);color:var(--acc,#10285e);background:color-mix(in srgb,var(--acc,#10285e) 8%,transparent)}
+.ml-sec{font-size:13px;font-weight:700;color:var(--mut,#6b7280);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 8px}
+.ml-alb{position:relative}.ml-at{position:absolute;left:8px;top:8px;font:800 10px/1 Inter,sans-serif;font-style:normal;letter-spacing:.04em;text-transform:uppercase;background:rgba(0,0,0,.55);color:#fff;border-radius:99px;padding:4px 8px}
+.ml-new{border:1.5px dashed var(--line,#d8d3c8)!important;background:transparent!important}.ml-new .ml-ph{font-size:34px;font-weight:300}.ml-new.on{display:flex;flex-direction:column;gap:8px;padding:12px;text-align:left}.ml-new.on .in{width:100%;font-size:16px}.ml-new-b{display:flex;gap:8px;align-items:center}
 .ml-lgs{display:flex;flex-wrap:wrap;gap:8px}.ml-lg{width:64px;height:64px;border-radius:14px;border:1px solid var(--line,#e5e5ea);background:#fff;padding:6px;cursor:pointer;display:grid;place-items:center;color:var(--mut,#6b7280);font:inherit;font-size:11px}.ml-lg img{max-width:100%;max-height:100%;object-fit:contain}.ml-lg.on{outline:2px solid var(--acc,#10285e);outline-offset:1px}.ml-lgadd svg{width:20px;height:20px}.ml-lgadd span{display:block}
 .ml-tpls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ml-tp{text-align:left;border:1px solid var(--line,#e5e5ea);background:none;border-radius:14px;padding:11px 12px;cursor:pointer;font-family:inherit;color:inherit}.ml-tp b{display:block;font-size:14px}.ml-tp small{color:var(--mut,#6b7280);font-size:12px}.ml-tp.on{border-color:#10285e;box-shadow:0 0 0 2px #10285e}
 .ml-cap{width:100%;font-size:15px;line-height:1.45}
@@ -3909,7 +3912,14 @@ const ML_POS=[['hg','En haut à gauche',8,8],['haut','En haut au milieu',15,8],[
 const mlLogos=()=>[DATA.restaurantLogo].concat(DATA.mediaLogos||[]).filter(Boolean).slice(0,4);
 const mlGet=(it,s)=>s==='main'?(it.img||''):((it.gallery||[])[+s.slice(1)]||'');
 const mlPrice=it=>it.priceType==='dual'?`les ${it.qty1||'?'} : ${it.p1||'?'} € · les ${it.qty2||'?'} : ${it.p2||'?'} €`:priceLabel(it);
-const mlPhotos=it=>ML_SLOTS.map(s=>({s,u:mlGet(it,s)})).filter(x=>x.u);
+// Albums de la bibliothèque (hors carte) : Ambiance, L'équipe, Le lieu, Événements par défaut, et ceux qu'on crée.
+// DATA.mediaAlbums = [{id,name,album:true,img,gallery}] — même forme qu'un plat, jusqu'à 12 photos, pas de prix.
+const ML_ALB_MAX=12, ML_ALB_SLOTS=['main'].concat([...Array(ML_ALB_MAX-1)].map((_,k)=>'g'+k));
+const ML_ALB_DEF=[['ambiance','Ambiance'],['equipe',"L'équipe"],['lieu','Le lieu'],['evenements','Événements']];
+function mlAlbums(){ if(!Array.isArray(DATA.mediaAlbums)) DATA.mediaAlbums=ML_ALB_DEF.map(([id,name])=>({id,name,album:true,img:'',gallery:[]})); return DATA.mediaAlbums; }
+const mlAt=p=>{ if(String(p).startsWith('a.')){ const it=mlAlbums().find(a=>a.id===String(p).slice(2)); return {it}; } return itemAt(p); };
+const mlSlots=it=>it&&it.album?ML_ALB_SLOTS:ML_SLOTS, mlMax=it=>it&&it.album?ML_ALB_MAX:ML_MAX;
+const mlPhotos=it=>mlSlots(it).map(s=>({s,u:mlGet(it,s)})).filter(x=>x.u);
 function mlDishes(){ const out=[]; (DATA.tabs||[]).forEach((t,ti)=>(t.cards||[]).forEach((c,ci)=>itemsOf(c).forEach((it,ix)=>{ const n=tr(it.name); if(!n) return; out.push({p:ti+'.'+ci+'.'+ix,ti,cat:tr(t.label)||'',sub:tr(c.label)||'',n,it}); }))); return out; }
 // Historique : chaque photo ou vidéo publiée garde le nombre de fois et les dates (DATA.mediaLog[url] = [{d,f}]), pour éviter les doublons.
 const mlLog=u=>((DATA.mediaLog||{})[u]||[]);
@@ -3928,7 +3938,7 @@ const calMon=d=>{ const x=new Date(d); const k=(x.getDay()+6)%7; x.setDate(x.get
 const calAdd=(d,n)=>{ const x=new Date(d); x.setDate(x.getDate()+n); return x; };
 function calS(){ return UI.cal||(UI.cal={v:'week',off:0,sel:todayIso()}); }
 function calPub(e){ return mlLog(e.u).some(l=>l.d>=e.d&&(l.f===e.f||(e.f==='story'&&l.f==='reel'))); }
-function calItem(e){ let it=null; if(e.p){ try{ it=itemAt(e.p).it; }catch(x){} } const nm=(it&&tr(it.name))||e.n||'Publication', ds=it?String(tr(it.desc)||'').split('\n')[0]:'';
+function calItem(e){ let it=null; if(e.p){ try{ it=mlAt(e.p).it; }catch(x){} } const nm=(it&&tr(it.name))||e.n||'Publication', ds=it?String(tr(it.desc)||'').split('\n')[0]:'';
   if(!e.p){ const pub=calPub(e), late=!pub&&e.d<todayIso();
     return `<div class="cal-c"><div class="cal-th ${e.f}" style="background-image:url('${esc(e.u)}')"><span class="cal-tg">${e.f==='story'?'Story':'Post'}</span>${pub?`<span class="cal-ok">${FCHK}</span>`:''}</div>
     <div class="cal-tx"><input class="in cal-in" placeholder="Titre : nouveauté, soirée, arrivage…" value="${esc(e.n||'')}" data-calf="n" data-id="${e.id}"><textarea class="in cal-in" rows="2" placeholder="Le texte du post (facultatif)" data-calf="t" data-id="${e.id}">${esc(e.t||'')}</textarea>
@@ -3969,7 +3979,7 @@ async function calAct(a,d){ const C=calS();
       try{ const b=await (await fetch(e.u)).blob(), f=new File([b],'publication-'+e.d+'.'+((b.type.split('/')[1]||'jpg').replace('jpeg','jpg')),{type:b.type||'image/jpeg'});
         if(navigator.canShare&&navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f]}); mlMark(e.u,e.f); toast('Texte copié : collez-le dans Instagram'); return; }catch(x){ if(x&&x.name==='AbortError') return; } }
         const u=URL.createObjectURL(f), l=document.createElement('a'); l.href=u; l.download=f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); mlMark(e.u,e.f); toast('Image téléchargée, texte copié'); }catch(x){ toast('Photo illisible'); } return; }
-    let it=null; try{ it=itemAt(e.p).it; }catch(x){}
+    let it=null; try{ it=mlAt(e.p).it; }catch(x){}
     if(!it){ toast('Ce plat n\'est plus dans la carte'); return; } const sl=(mlPhotos(it).find(x=>x.u===e.u)||{}).s; if(!sl){ toast('Cette photo n\'est plus dans la bibliothèque'); return; }
     UI.ml={q:'',cat:'',p:e.p,m:sl,fmt:e.f,tpl:'full',lg:false,lgi:0,lgp:'haut',step:4,enh:true,cap:'',file:null,rep:null}; go('media'); window.scrollTo(0,0); return; }
 }
@@ -3984,31 +3994,37 @@ function mlCalBox(S,cur){ const K=S.calAdd; if(!K) return `<button type="button"
     <button type="button" class="btn ml-go" data-act="mlCalOk">Ajouter le ${calDate(K.d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric'})}</button><button type="button" class="lk" data-act="mlCalNo">Annuler</button></div>`; }
 function pageMedia(){
   const S=mlS();
-  if(S.step>1&&S.p){ try{ if(!itemAt(S.p).it) S.step=1; }catch(e){ S.step=1; } }
+  if(S.step>1&&S.p){ try{ if(!mlAt(S.p).it) S.step=1; }catch(e){ S.step=1; } }
   const head=mtop('Bibliothèque média','comm')+crumb([['Communication','comm'],['Bibliothèque média']]);
   if(S.step===1){
     const all=mlDishes(), cats=[...new Set(all.map(d=>d.cat).filter(Boolean))];
     const q=vzNorm(S.q), list=all.filter(d=>(!S.cat||d.cat===S.cat)&&(!q||q.split(' ').every(w=>vzNorm(d.n+' '+d.sub+' '+d.cat).includes(w))));
+    const albs=mlAlbums().filter(a=>!q||vzNorm(a.name+' album').includes(q)), showA=!S.cat||S.cat==='__alb';
+    const acard=a=>{ const ph=mlPhotos(a), u=ph[0]&&ph[0].u; return `<button type="button" class="ml-c ml-alb" data-act="mlOpen" data-p="a.${esc(a.id)}">${u?`<img src="${esc(u)}" alt="" loading="lazy">`:`<span class="ml-ph">${mli('img')}</span>`}<i class="ml-at">Album</i><b>${esc(a.name)}</b><small>${mlCount(a)}</small></button>`; };
+    const newA=S.newAlb?`<div class="ml-c ml-new on"><b>Nouvel album</b><input id="mlNewAlb" class="in" placeholder="Terrasse, cuisine, arrivage…" maxlength="40" autocomplete="off"><div class="ml-new-b"><button type="button" class="btn" data-act="mlAlbOk">Créer</button><button type="button" class="lk" data-act="mlAlbNew" data-v="0">Annuler</button></div></div>`
+      :`<button type="button" class="ml-c ml-new" data-act="mlAlbNew" data-v="1"><span class="ml-ph">+</span><b>Nouvel album</b><small>Ambiance, équipe, lieu…</small></button>`;
     const card=d=>{ const ph=mlPhotos(d.it), u=ph[0]&&ph[0].u; return `<button type="button" class="ml-c" data-act="mlOpen" data-p="${d.p}">${u?`<img src="${esc(u)}" alt="" loading="lazy">`:`<span class="ml-ph">${mli('img')}</span>`}${d.it.video?`<i class="ml-v">${mli('vid')}</i>`:''}<b>${esc(d.n)}</b><small>${mlCount(d.it)}</small></button>`; };
     const pick=UI.calPick?`<div class="cal-pick">${mli('cal')}<span>Choisissez la photo pour le <b>${esc(calDate(UI.calPick).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))}</b></span><button type="button" class="lk" data-act="calPickNo">Annuler</button></div>`:'';
-    return head+ph('Bibliothèque média','Vos photos et vidéos, rangées par plat. Choisissez, appliquez un modèle, publiez.','')+pick+
+    return head+ph('Bibliothèque média','Vos photos et vidéos, rangées par plat et par album. Choisissez, appliquez un modèle, publiez.','')+pick+
       `<div class="ml-top"><label class="ml-q">${mli('srch')}<input id="mlQ" type="search" placeholder="Chercher un plat : huître n°3, far breton…" value="${esc(S.q)}" autocomplete="off"></label></div>
-      <div class="ml-chips"><button type="button" class="${!S.cat?'on':''}" data-act="mlCat" data-v="">Tout</button>${cats.map(c=>`<button type="button" class="${S.cat===c?'on':''}" data-act="mlCat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-      <div class="ml-grid">${list.map(card).join('')||'<p class="ml-none">Aucun plat ne correspond.</p>'}</div>`;
+      <div class="ml-chips"><button type="button" class="${!S.cat?'on':''}" data-act="mlCat" data-v="">Tout</button><button type="button" class="${S.cat==='__alb'?'on':''}" data-act="mlCat" data-v="__alb">Albums</button>${cats.map(c=>`<button type="button" class="${S.cat===c?'on':''}" data-act="mlCat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      ${showA?`${!S.cat?'<p class="ml-sec">Albums</p>':''}<div class="ml-grid">${albs.map(acard).join('')}${q?'':newA}</div>`:''}
+      ${S.cat==='__alb'?'':`${!S.cat?'<p class="ml-sec">Les plats</p>':''}<div class="ml-grid">${list.map(card).join('')||'<p class="ml-none">Aucun plat ne correspond.</p>'}</div>`}`;
   }
-  const {it}=itemAt(S.p), nm=tr(it.name), phs=mlPhotos(it);
+  const {it}=mlAt(S.p), nm=tr(it.name), phs=mlPhotos(it);
   const cur=S.m==='v'&&it.video?{v:it.video}:(phs.find(x=>x.s===S.m)||phs[0]||null);
   if(cur&&!cur.v) S.m=cur.s; else if(cur&&cur.v) S.m='v';
   if(S.step===2){
-    const full=phs.length>=ML_MAX;
+    const full=phs.length>=mlMax(it);
     const big=!cur?`<div class="ml-big ml-empty">${mli('img')}<b>Pas encore de photo</b><small>Prenez-en une : elle est améliorée et allégée toute seule.</small></div>`:cur.v?`<div class="ml-big"><video src="${esc(cur.v)}" muted playsinline loop autoplay></video></div>`:`<div class="ml-big"><img src="${esc(cur.u)}" alt=""></div>`;
     const th=phs.map(x=>`<button type="button" class="ml-th${S.m===x.s?' on':''}" data-act="mlPick" data-v="${x.s}"><img src="${esc(x.u)}" alt="">${mlLog(x.u).length?`<em>${mlLog(x.u).length}×</em>`:''}</button>`).join('')+(it.video?`<button type="button" class="ml-th${S.m==='v'?' on':''}" data-act="mlPick" data-v="v"><video src="${esc(it.video)}" muted playsinline preload="metadata"></video><i>${mli('vid')}</i>${mlLog(it.video).length?`<em>${mlLog(it.video).length}×</em>`:''}</button>`:'');
-    const rep=S.rep?`<div class="ml-rep"><b>3 photos déjà : laquelle remplacer ?</b><div class="ml-ths">${phs.map(x=>`<button type="button" class="ml-th" data-act="mlRep" data-v="${x.s}"><img src="${esc(x.u)}" alt=""></button>`).join('')}</div><button type="button" class="btn w" data-act="mlRepNo">Garder les 3, ne pas ajouter</button></div>`:'';
+    const rep=S.rep?`<div class="ml-rep"><b>${phs.length} photos déjà : laquelle remplacer ?</b><div class="ml-ths">${phs.map(x=>`<button type="button" class="ml-th" data-act="mlRep" data-v="${x.s}"><img src="${esc(x.u)}" alt=""></button>`).join('')}</div><button type="button" class="btn w" data-act="mlRepNo">Garder les ${phs.length}, ne pas ajouter</button></div>`:'';
     const up=(k,ic,l,acc,cap)=>`<label class="btn w ml-up">${mli(ic)}${l}<input type="file" accept="${acc}"${cap?' capture="environment"':''} hidden data-act="mlUp" data-k="${k}"></label>`;
-    return head+ph(esc(nm),`${phs.length} photo${phs.length>1?'s':''} (3 au plus) · ${it.video?'1 vidéo':'pas de vidéo'}`,`<button type="button" class="btn w" data-act="mlBack">Tous les plats</button>`)+
-      `<div class="ml-2"><div>${big}<div class="ml-ths">${th}</div>${cur?`<p class="ml-hist${mlLog(cur.v||cur.u).length?' on':''}">${esc(mlHist(cur.v||cur.u))}</p>`:''}<p class="ml-note">3 photos et 1 vidéo par plat, pas plus : vous choisissez vite. ${full?'Une nouvelle photo en remplace une.':''}</p></div>
+    const isA=!!it.album, mx=mlMax(it);
+    return head+ph(esc(nm),isA?`Album · ${phs.length} photo${phs.length>1?'s':''} (${mx} au plus)`:`${phs.length} photo${phs.length>1?'s':''} (3 au plus) · ${it.video?'1 vidéo':'pas de vidéo'}`,`<button type="button" class="btn w" data-act="mlBack">${isA?'Toute la bibliothèque':'Tous les plats'}</button>`)+
+      `<div class="ml-2"><div>${big}<div class="ml-ths">${th}</div>${cur?`<p class="ml-hist${mlLog(cur.v||cur.u).length?' on':''}">${esc(mlHist(cur.v||cur.u))}</p>`:''}<p class="ml-note">${isA?`Jusqu'à ${mx} photos dans un album.`:'3 photos et 1 vidéo par plat, pas plus : vous choisissez vite.'} ${full?'Une nouvelle photo en remplace une.':''}</p>${isA&&!ML_ALB_DEF.some(([id])=>id===it.id)&&!phs.length?`<button type="button" class="lk red" data-act="mlAlbDel">Supprimer cet album</button>`:''}</div>
       <div class="ml-side">${rep}
-        <div class="ml-box"><b>Ajouter</b><div class="ml-ups">${up('cam','cam','Prendre une photo','image/*',true)}${up('lib','img','Depuis la galerie','image/*',false)}${can('videos')?up('vid','vid',it.video?'Remplacer la vidéo':'Ajouter une vidéo','video/*',false):''}</div>
+        <div class="ml-box"><b>Ajouter</b><div class="ml-ups">${up('cam','cam','Prendre une photo','image/*',true)}${up('lib','img','Depuis la galerie','image/*',false)}${can('videos')&&!isA?up('vid','vid',it.video?'Remplacer la vidéo':'Ajouter une vidéo','video/*',false):''}</div>
         <label class="ml-enh"><input type="checkbox" data-act="mlEnh" ${S.enh?'checked':''}><span><b>Améliorer la photo</b><small>Lumière, couleurs et cadrage au format Instagram. La photo est aussi allégée (quelques centaines de Ko).</small></span></label></div>
         ${cur&&!cur.v?mlCalBox(S,cur):''}
         ${cur?`<button type="button" class="btn ml-go" data-act="mlStep" data-v="${cur.v?4:3}">${cur.v?'Publier cette vidéo':'Choisir un modèle'}</button>`:''}
@@ -4037,13 +4053,13 @@ function pageMedia(){
       <button type="button" class="btn ml-go ml-ig" data-act="mlShare"${S.file?'':' disabled'}>${mli('ig')}${S.file?'Publier sur Instagram':'Préparation…'}</button>
       <p class="ml-note">Le texte est copié en même temps : dans Instagram, choisissez ${isV?'Reel ou Story':S.fmt==='story'?'Story':'Post'}, puis collez-le.</p></div></div>`;
 }
-function mlCaption(it){ const n=tr(it.name), d=(tr(it.desc)||'').trim(), p=mlPrice(it);
+function mlCaption(it){ if(it.album) return ((it.caption||'').trim()?it.caption.trim()+'\n\n':'')+restoSig(); const n=tr(it.name), d=(tr(it.desc)||'').trim(), p=mlPrice(it);
   const head=(it.caption||'').trim()||[n+(p?' · '+p:''),d].filter(Boolean).join('\n');
   return head+'\n\n'+restoSig(); }
 const mlImg=u=>new Promise((ok,ko)=>{ const i=new Image(); i.crossOrigin='anonymous'; i.onload=()=>ok(i); i.onerror=ko; i.src=u; });
 function mlWrap(x,t,w){ const out=[]; let l=''; String(t).split(/\s+/).forEach(wd=>{ const s=l?l+' '+wd:wd; if(x.measureText(s).width>w&&l){ out.push(l); l=wd; } else l=s; }); if(l) out.push(l); return out; }
 async function mlDraw(){
-  const S=mlS(), cv=document.getElementById('mlCv'); if(!cv||S.m==='v') return; const {it}=itemAt(S.p), src=mlGet(it,S.m); if(!src) return;
+  const S=mlS(), cv=document.getElementById('mlCv'); if(!cv||S.m==='v') return; const {it}=mlAt(S.p), src=mlGet(it,S.m); if(!src) return;
   const W=1080, H=S.fmt==='story'?1920:1350; cv.width=W; cv.height=H; const x=cv.getContext('2d');
   const brand=(DATA.brandColors&&(DATA.brandColors.banner||DATA.brandColors.primary))||'#10285e';
   let im; try{ im=await mlImg(src); }catch(e){ toast('Photo illisible pour le modèle'); return; }
@@ -4066,7 +4082,7 @@ async function mlDraw(){
   S.file=null; cv.toBlob(b=>{ if(b&&UI.ml===S){ S.file=new File([b],vzNorm(tr(it.name)).replace(/ /g,'-')+'-'+S.fmt+'.jpg',{type:'image/jpeg'}); const bt=document.querySelector('[data-act="mlShare"]'); if(bt){ bt.disabled=false; bt.lastChild.textContent='Publier sur Instagram'; } } },'image/jpeg',.92);
 }
 async function mlPrep(){ const S=mlS(); if(S.m!=='v'){ return mlDraw(); }
-  const {it}=itemAt(S.p); try{ const r=await fetch(it.video); const b=await r.blob(); if(UI.ml!==S) return; S.file=new File([b],vzNorm(tr(it.name)).replace(/ /g,'-')+'.mp4',{type:b.type||'video/mp4'}); render(); }catch(e){ toast('Vidéo illisible'); } }
+  const {it}=mlAt(S.p); try{ const r=await fetch(it.video); const b=await r.blob(); if(UI.ml!==S) return; S.file=new File([b],vzNorm(tr(it.name)).replace(/ /g,'-')+'.mp4',{type:b.type||'video/mp4'}); render(); }catch(e){ toast('Vidéo illisible'); } }
 // Photo prise ou choisie : améliorée (niveaux, couleurs, cadrage 4:5 ou carré) puis compressée en WebP, 1600 px au plus.
 function mlEnhance(file,enh){ return new Promise((ok,ko)=>{ const u=URL.createObjectURL(file), im=new Image(); im.onerror=()=>{ URL.revokeObjectURL(u); ko(new Error('photo illisible')); };
   im.onload=()=>{ URL.revokeObjectURL(u); let sw=im.naturalWidth, sh=im.naturalHeight, sx=0, sy=0;
@@ -4087,22 +4103,27 @@ async function mlSend(blob){
     const j=await r.json().catch(()=>({})); if(r.ok&&j.url) return j.url; toast('⚠ '+(j.error||'Envoi impossible ('+r.status+')')); return null; }catch(e){ toast('⚠ Serveur d\'images injoignable'); return null; } }
 function mlPut(it,s,u){ if(s==='main') it.img=u; else { const g=it.gallery||[]; g[+s.slice(1)]=u; it.gallery=g; } }
 async function mlFile(f,k){
-  const S=mlS(), {it}=itemAt(S.p);
+  const S=mlS(), {it}=mlAt(S.p);
   if(k==='vid'){ if(f.size>4*1024*1024){ toast('Vidéo trop lourde pour un plat : 2 Mo conseillés, 4 Mo maximum'); return; } const url=await uploadVideo(f); if(url){ it.video=url; S.m='v'; touch(true); } return; }
   if(!/^image\//.test(f.type)){ toast('Choisissez une photo'); return; }
   toast(S.enh?'J’améliore la photo…':'J’allège la photo…');
   let b; try{ b=await mlEnhance(f,S.enh); }catch(e){ toast('⚠ '+e.message); return; }
   const phs=mlPhotos(it);
-  if(phs.length>=ML_MAX){ S.rep={b,was:f.size}; render(); return; }
-  const slot=ML_SLOTS.find(s=>!mlGet(it,s)); await mlSave(it,slot,b,f.size);
+  if(phs.length>=mlMax(it)){ S.rep={b,was:f.size}; render(); return; }
+  const slot=mlSlots(it).find(s=>!mlGet(it,s)); await mlSave(it,slot,b,f.size);
 }
 async function mlSave(it,slot,b,was){ const S=mlS(); toast('Envoi : '+mlKo(was)+' → '+mlKo(b.size)); const url=await mlSend(b); if(!url) return; mlPut(it,slot,url); S.m=slot; S.rep=null; touch(true); toast('Photo ajoutée · '+mlKo(b.size)+' au lieu de '+mlKo(was)); }
-function mlSrc(){ const S=mlS(), {it}=itemAt(S.p); return S.m==='v'?it.video:mlGet(it,S.m); }
+function mlSrc(){ const S=mlS(), {it}=mlAt(S.p); return S.m==='v'?it.video:mlGet(it,S.m); }
 async function mlAct(a,d,el){
   const S=mlS();
   if(a==='mlEnh'){ S.enh=el.checked; return; }
   if(a==='mlCat'){ S.cat=d.v; render(); return; }
-  if(a==='mlOpen'){ S.calAdd=UI.calPick?{wk:Math.max(0,Math.round((calMon(calDate(UI.calPick))-calMon(calDate(todayIso())))/6048e5)),d:UI.calPick,f:'post'}:null; S.p=d.p; S.m=null; S.step=2; S.rep=null; S.file=null; S.cap=''; render(); window.scrollTo(0,0); return; }
+  if(a==='mlAlbNew'){ S.newAlb=d.v==='1'; render(); if(S.newAlb) setTimeout(()=>{ const i=document.getElementById('mlNewAlb'); if(i) i.focus(); },30); return; }
+  if(a==='mlAlbOk'){ const i=document.getElementById('mlNewAlb'), n=(i&&i.value||'').trim(); if(!n){ toast('Donnez un nom à l’album'); return; }
+    if(mlAlbums().some(x=>vzNorm(x.name)===vzNorm(n))){ toast('Cet album existe déjà'); return; }
+    const id='u'+Date.now().toString(36); mlAlbums().push({id,name:n,album:true,img:'',gallery:[]}); S.newAlb=false; S.p='a.'+id; S.tpl='clean'; S.m=null; S.step=2; touch(true); toast('Album « '+n+' » créé'); return; }
+  if(a==='mlAlbDel'){ const id=String(S.p).slice(2); DATA.mediaAlbums=mlAlbums().filter(x=>x.id!==id); S.step=1; S.p=null; touch(true); toast('Album supprimé'); return; }
+  if(a==='mlOpen'){ S.calAdd=UI.calPick?{wk:Math.max(0,Math.round((calMon(calDate(UI.calPick))-calMon(calDate(todayIso())))/6048e5)),d:UI.calPick,f:'post'}:null; S.p=d.p; if(String(d.p).startsWith('a.')) S.tpl='clean'; S.m=null; S.step=2; S.rep=null; S.file=null; S.cap=''; render(); window.scrollTo(0,0); return; }
   if(a==='mlBack'){ S.step=1; S.rep=null; render(); return; }
   if(a==='mlPick'){ if(!UI.calPick) S.calAdd=null; S.m=d.v; S.file=null; render(); return; }
   if(a==='mlStep'){ S.step=+d.v; if(S.step===4){ S.file=null; S.cap=''; if(S.m==='v') S.fmt='story'; } render(); window.scrollTo(0,0); return; }
@@ -4113,14 +4134,14 @@ async function mlAct(a,d,el){
   if(a==='mlCalW'){ const K=S.calAdd; K.wk=Math.max(0,K.wk+(+d.v)); const m=calAdd(calMon(new Date()),K.wk*7); K.d=K.wk?iso(m):todayIso(); render(); return; }
   if(a==='mlCalD'){ S.calAdd.d=d.v; render(); return; }
   if(a==='mlCalF'){ S.calAdd.f=d.v; render(); return; }
-  if(a==='mlCalOk'){ const K=S.calAdd, {it}=itemAt(S.p), u=mlGet(it,S.m); if(!u) return; calPlan().push({id:'c'+Date.now().toString(36),d:K.d,f:K.f,p:S.p,s:S.m,u,n:tr(it.name)}); S.calAdd=null; touch(true); toast('Ajouté au calendrier : '+calLong(K.d)); if(UI.calPick){ UI.calPick=null; const C=calS(); C.v='month'; C.sel=K.d; C.off=0; go('comm/calendrier'); } return; }
+  if(a==='mlCalOk'){ const K=S.calAdd, {it}=mlAt(S.p), u=mlGet(it,S.m); if(!u) return; calPlan().push({id:'c'+Date.now().toString(36),d:K.d,f:K.f,p:S.p,s:S.m,u,n:tr(it.name)}); S.calAdd=null; touch(true); toast('Ajouté au calendrier : '+calLong(K.d)); if(UI.calPick){ UI.calPick=null; const C=calS(); C.v='month'; C.sel=K.d; C.off=0; go('comm/calendrier'); } return; }
   if(a==='mlHalo'){ S.halo=d.v==='1'; S.file=null; render(); return; }
   if(a==='mlLg'){ S.lg=d.v==='1'; S.file=null; render(); return; }
   if(a==='mlLgi'){ S.lgi=+d.v; S.file=null; render(); return; }
   if(a==='mlLgp'){ S.lgp=d.v; S.file=null; render(); return; }
-  if(a==='mlRep'){ const {it}=itemAt(S.p), R=S.rep; if(!R) return; S.rep=null; render(); await mlSave(it,d.v,R.b,R.was); return; }
+  if(a==='mlRep'){ const {it}=mlAt(S.p), R=S.rep; if(!R) return; S.rep=null; render(); await mlSave(it,d.v,R.b,R.was); return; }
   if(a==='mlRepNo'){ S.rep=null; render(); return; }
-  if(a==='mlDel'){ const {it}=itemAt(S.p); mlPut(it,d.v,''); if(d.v==='main'){ const g=(it.gallery||[]).filter(Boolean); if(g.length){ it.img=g[0]; it.gallery=g.slice(1); } } S.m=null; touch(true); toast('Photo retirée de la bibliothèque'); return; }
+  if(a==='mlDel'){ const {it}=mlAt(S.p); mlPut(it,d.v,''); if(d.v==='main'){ const g=(it.gallery||[]).filter(Boolean); if(g.length){ it.img=g[0]; it.gallery=g.slice(1); } } S.m=null; touch(true); toast('Photo retirée de la bibliothèque'); return; }
   if(a==='mlCopy'){ const v=d.k==='link'?SITE_URL+'book':((document.getElementById('mlCap')||{}).value||S.cap); try{ await navigator.clipboard.writeText(v); toast(d.k==='link'?'Lien copié':'Texte copié'); }catch(e){ toast('Copie impossible : sélectionnez le texte'); } return; }
   if(a==='mlShare'){ const f=S.file; if(!f) return; const cap=(document.getElementById('mlCap')||{}).value||S.cap;
     try{ navigator.clipboard.writeText(cap).catch(()=>{}); }catch(e){}
