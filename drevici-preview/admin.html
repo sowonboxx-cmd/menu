@@ -1683,7 +1683,8 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 .ml-rep{background:#fff6d6;border-radius:16px;padding:14px;display:grid;gap:10px;color:#16181d}
 .ml-cvw{display:flex;justify-content:center}.ml-cvw canvas{border-radius:16px;box-shadow:0 14px 30px -14px rgba(0,0,0,.45);background:#eee;max-width:100%}.ml-cvw canvas.story{width:min(320px,80vw);aspect-ratio:9/16}.ml-cvw canvas.post{width:min(420px,90vw);aspect-ratio:4/5}
 .ml-vprev{width:min(320px,80vw);aspect-ratio:9/16;object-fit:cover;border-radius:16px}
-.ml-seg{display:grid!important;grid-template-columns:1fr 1fr}
+.ml-seg{display:grid!important;grid-template-columns:1fr 1fr}.ml-seg3{grid-template-columns:1fr 1fr 1fr}
+.ml-lgs{display:flex;flex-wrap:wrap;gap:8px}.ml-lg{width:64px;height:64px;border-radius:14px;border:1px solid var(--line,#e5e5ea);background:#fff;padding:6px;cursor:pointer;display:grid;place-items:center;color:var(--mut,#6b7280);font:inherit;font-size:11px}.ml-lg img{max-width:100%;max-height:100%;object-fit:contain}.ml-lg.on{outline:2px solid var(--acc,#10285e);outline-offset:1px}.ml-lgadd svg{width:20px;height:20px}.ml-lgadd span{display:block}
 .ml-tpls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ml-tp{text-align:left;border:1px solid var(--line,#e5e5ea);background:none;border-radius:14px;padding:11px 12px;cursor:pointer;font-family:inherit;color:inherit}.ml-tp b{display:block;font-size:14px}.ml-tp small{color:var(--mut,#6b7280);font-size:12px}.ml-tp.on{border-color:#10285e;box-shadow:0 0 0 2px #10285e}
 .ml-cap{width:100%;font-size:15px;line-height:1.45}
 .ml-lnk{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ml-lnk code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#f3f1ec;color:#16181d;border-radius:10px;padding:9px 11px;font-size:13px}
@@ -3231,8 +3232,8 @@ async function tbDraw(){ const W=UI.tbw, cv=document.getElementById('tbCanvas');
   x.fillStyle='#fff'; x.textBaseline='alphabetic';
   const wrap=(t,max)=>{ const ws=t.split(/\s+/), out=[]; let l=''; ws.forEach(s=>{ const tt=l?l+' '+s:s; if(x.measureText(tt).width>max&&l){ out.push(l); l=s; } else l=tt; }); if(l) out.push(l); return out; };
   const d=new Date(W.date+'T12:00:00'), dl=new Date(W.deadline);
-  // emplacement du sticker lien (en pointillés, à recouvrir dans Instagram)
-  const sy=h-260; x.setLineDash([16,12]); x.strokeStyle='rgba(255,255,255,.8)'; x.lineWidth=4; x.beginPath(); x.roundRect(240,sy,600,110,28); x.stroke(); x.setLineDash([]); x.fillStyle='#fff'; x.font='700 38px Inter, system-ui, sans-serif'; x.textAlign='center'; x.fillText('Votre lien ici',540,sy+68); x.textAlign='left';
+  // place laissée libre en bas pour le sticker lien, posé dans Instagram (rien n'est dessiné sur l'image)
+  const sy=h-260;
   // Loi Évin : mention sanitaire dès que l'offre parle d'alcool
   if(/champagne|coupe|vin\b|vins\b|verre|cocktail|bi[eè]re|spritz|ap[eé]ro|muscadet|cidre|whisky|rhum|gin\b|shot|prosecco|cr[eé]mant/i.test(W.title+' '+(W.detail||''))){ x.font='500 27px Inter, system-ui, sans-serif'; x.fillStyle='rgba(255,255,255,.78)'; x.textAlign='center'; x.fillText('L’abus d’alcool est dangereux pour la santé. À consommer avec modération.',540,h-92); x.textAlign='left'; }
   // date limite imprimée
@@ -3866,7 +3867,9 @@ function pageCompte(){ return mtop(STAFF?'Accueil':'Tableau de bord','dash')+ph(
 const ML_MAX=3, ML_SLOTS=['main','g0','g1','g2'];
 const MLI={cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',srch:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h10"/>',vid:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',ig:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',wand:'<path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/>'};
 const mli=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${MLI[k]||''}</svg>`;
-function mlS(){ return UI.ml||(UI.ml={q:'',cat:'',p:null,m:null,fmt:'story',tpl:'full',step:1,enh:true,cap:'',file:null,rep:null}); }
+function mlS(){ return UI.ml||(UI.ml={q:'',cat:'',p:null,m:null,fmt:'story',tpl:'full',lg:false,lgi:0,lgp:'haut',step:1,enh:true,cap:'',file:null,rep:null}); }
+// Logos : pas de logo par défaut (souvent déjà dans la photo). Si on l'active, on choisit lequel (4 au plus) et où il va.
+const mlLogos=()=>[DATA.restaurantLogo].concat(DATA.mediaLogos||[]).filter(Boolean).slice(0,4);
 const mlGet=(it,s)=>s==='main'?(it.img||''):((it.gallery||[])[+s.slice(1)]||'');
 const mlPrice=it=>it.priceType==='dual'?`les ${it.qty1||'?'} : ${it.p1||'?'} € · les ${it.qty2||'?'} : ${it.p2||'?'} €`:priceLabel(it);
 const mlPhotos=it=>ML_SLOTS.map(s=>({s,u:mlGet(it,s)})).filter(x=>x.u);
@@ -3912,8 +3915,9 @@ function pageMedia(){
     return head+ph('Un modèle',esc(nm),`<button type="button" class="btn w" data-act="mlStep" data-v="2">Retour</button>`)+
       `<div class="ml-2"><div class="ml-cvw"><canvas id="mlCv" class="${S.fmt}"></canvas></div><div class="ml-side">
         <div class="ml-box"><b>Format</b><div class="seg ml-seg"><button type="button" class="${S.fmt==='story'?'on':''}" data-act="mlFmt" data-v="story">Story</button><button type="button" class="${S.fmt==='post'?'on':''}" data-act="mlFmt" data-v="post">Post</button></div></div>
-        <div class="ml-box"><b>Modèle</b><div class="ml-tpls">${[['full','Plat et prix','Le nom, le prix et votre logo'],['clean','Photo seule','La photo, votre logo en petit']].map(([k,l,s])=>`<button type="button" class="ml-tp${S.tpl===k?' on':''}" data-act="mlTpl" data-v="${k}"><b>${l}</b><small>${s}</small></button>`).join('')}</div>
+        <div class="ml-box"><b>Modèle</b><div class="ml-tpls">${[['full','Plat et prix','Le nom et le prix sur la photo'],['clean','Photo seule','La photo, sans texte']].map(([k,l,s])=>`<button type="button" class="ml-tp${S.tpl===k?' on':''}" data-act="mlTpl" data-v="${k}"><b>${l}</b><small>${s}</small></button>`).join('')}</div>
         <p class="ml-note">Une promo pour remplir un soir creux ? Passez par <a href="#/comm/boost">Table Boost</a>.</p></div>
+        ${(()=>{ const ls=mlLogos(); return `<div class="ml-box"><b>Logo</b><div class="seg ml-seg"><button type="button" class="${!S.lg?'on':''}" data-act="mlLg" data-v="0">Sans logo</button><button type="button" class="${S.lg?'on':''}" data-act="mlLg" data-v="1">Avec logo</button></div>${S.lg?`<p class="ml-note" style="margin-top:10px">Lequel</p><div class="ml-lgs">${ls.map((u,k)=>`<button type="button" class="ml-lg${S.lgi===k?' on':''}" data-act="mlLgi" data-v="${k}"><img src="${esc(u)}" alt=""></button>`).join('')}${ls.length<4?`<label class="ml-lg ml-lgadd" title="Ajouter un logo">${mli('img')}<span>Ajouter</span><input type="file" accept="image/*" hidden data-act="mlLogoUp"></label>`:''}</div><p class="ml-note" style="margin-top:10px">Où</p><div class="seg ml-seg ml-seg3">${[['haut','En haut'],['hd','Coin haut'],['bd','Coin bas']].map(([k,l])=>`<button type="button" class="${S.lgp===k?'on':''}" data-act="mlLgp" data-v="${k}">${l}</button>`).join('')}</div>`:'<p class="ml-note" style="margin-top:8px">Par défaut, aucun logo : il est souvent déjà dans la photo.</p>'}</div>`; })()}
         <button type="button" class="btn ml-go" data-act="mlStep" data-v="4">Continuer</button></div></div>`;
   }
   // étape 4 : le texte prêt, puis Instagram
@@ -3939,18 +3943,18 @@ async function mlDraw(){
   const brand=(DATA.brandColors&&(DATA.brandColors.banner||DATA.brandColors.primary))||'#10285e';
   let im; try{ im=await mlImg(src); }catch(e){ toast('Photo illisible pour le modèle'); return; }
   const sc=Math.max(W/im.width,H/im.height), dw=im.width*sc, dh=im.height*sc; x.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh);
-  let lg=null; if(DATA.restaurantLogo){ try{ lg=await mlImg(DATA.restaurantLogo); }catch(e){} }
+  let lg=null; const lgu=S.lg&&(mlLogos()[S.lgi]||mlLogos()[0]); if(lgu){ try{ lg=await mlImg(lgu); }catch(e){} }
   const logo=(cx,cy,r)=>{ if(!lg) return; x.save(); x.beginPath(); x.arc(cx,cy,r,0,7); x.fillStyle='#fff'; x.fill(); x.clip(); const s=Math.min(r*1.7/lg.width,r*1.7/lg.height); x.drawImage(lg,cx-lg.width*s/2,cy-lg.height*s/2,lg.width*s,lg.height*s); x.restore(); };
-  if(S.tpl==='clean'){ logo(W-110,H-(S.fmt==='story'?330:110),64); }
+  const st=S.fmt==='story', putLogo=()=>{ if(!lg) return; const r=st?72:62; if(S.lgp==='hd') logo(W-r-48,(st?270:r+48),r); else if(S.lgp==='bd') logo(W-r-48,H-(st?300:r+48),r); else logo(W/2,st?250:130,st?78:66); };
+  if(S.tpl==='clean'){ putLogo(); }
   else {
     const g=x.createLinearGradient(0,H*.42,0,H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(.45,brand+'cc'); g.addColorStop(1,brand); x.fillStyle=g; x.fillRect(0,0,W,H);
-    const g2=x.createLinearGradient(0,0,0,300); g2.addColorStop(0,'rgba(0,0,0,.35)'); g2.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g2; x.fillRect(0,0,W,300);
-    logo(W/2,S.fmt==='story'?250:130,S.fmt==='story'?78:66);
+    if(lg&&S.lgp!=='bd'){ const g2=x.createLinearGradient(0,0,0,300); g2.addColorStop(0,'rgba(0,0,0,.35)'); g2.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g2; x.fillRect(0,0,W,300); }
     const bottom=S.fmt==='story'?H-330:H-80; x.textAlign='center'; x.fillStyle='#fff';
     const p=mlPrice(it); x.font='700 46px Inter, system-ui, sans-serif'; if(p) x.fillText(p,W/2,bottom);
     x.font='700 92px "Playfair Display", Georgia, serif'; const ls=mlWrap(x,tr(it.name),W-160).slice(0,3); let y=bottom-(p?90:20)-(ls.length-1)*104; ls.forEach((l,k)=>x.fillText(l,W/2,y+k*104));
     x.font='700 32px Inter, system-ui, sans-serif'; x.letterSpacing='6px'; x.fillStyle='rgba(255,255,255,.8)'; x.fillText((DATA.restaurantName||'').toUpperCase(),W/2,y-110); x.letterSpacing='0px';
-    if(S.fmt==='story'){ const sy=H-250; x.setLineDash([16,12]); x.strokeStyle='rgba(255,255,255,.75)'; x.lineWidth=4; x.beginPath(); x.roundRect(240,sy,600,110,28); x.stroke(); x.setLineDash([]); x.font='700 38px Inter, system-ui, sans-serif'; x.fillStyle='#fff'; x.fillText('Votre lien ici',W/2,sy+68); }
+    x.textAlign='left'; putLogo();
   }
   S.file=null; cv.toBlob(b=>{ if(b&&UI.ml===S){ S.file=new File([b],vzNorm(tr(it.name)).replace(/ /g,'-')+'-'+S.fmt+'.jpg',{type:'image/jpeg'}); const bt=document.querySelector('[data-act="mlShare"]'); if(bt){ bt.disabled=false; bt.lastChild.textContent='Publier sur Instagram'; } } },'image/jpeg',.92);
 }
@@ -3997,6 +4001,9 @@ async function mlAct(a,d,el){
   if(a==='mlStep'){ S.step=+d.v; if(S.step===4){ S.file=null; S.cap=''; if(S.m==='v') S.fmt='story'; } render(); window.scrollTo(0,0); return; }
   if(a==='mlFmt'){ S.fmt=d.v; S.file=null; render(); return; }
   if(a==='mlTpl'){ S.tpl=d.v; S.file=null; render(); return; }
+  if(a==='mlLg'){ S.lg=d.v==='1'; S.file=null; render(); return; }
+  if(a==='mlLgi'){ S.lgi=+d.v; S.file=null; render(); return; }
+  if(a==='mlLgp'){ S.lgp=d.v; S.file=null; render(); return; }
   if(a==='mlRep'){ const {it}=itemAt(S.p), R=S.rep; if(!R) return; S.rep=null; render(); await mlSave(it,d.v,R.b,R.was); return; }
   if(a==='mlRepNo'){ S.rep=null; render(); return; }
   if(a==='mlDel'){ const {it}=itemAt(S.p); mlPut(it,d.v,''); if(d.v==='main'){ const g=(it.gallery||[]).filter(Boolean); if(g.length){ it.img=g[0]; it.gallery=g.slice(1); } } S.m=null; touch(true); toast('Photo retirée de la bibliothèque'); return; }
@@ -4664,6 +4671,7 @@ function refreshPreviewsTuner(){ // l'objet formule utilisé par les aperçus es
   clearTimeout(prevT); prevT=setTimeout(()=>render(),250);
 }
 document.addEventListener('change',async e=>{
+  if(e.target.dataset&&e.target.dataset.act==='mlLogoUp'&&e.target.files&&e.target.files[0]){ const f=e.target.files[0]; e.target.value=''; const url=await uploadImage(f,'logo-media'); if(url){ DATA.mediaLogos=(DATA.mediaLogos||[]).concat(url); const S=mlS(); S.lg=true; S.lgi=mlLogos().length-1; S.file=null; touch(true); render(); } return; }
   if(e.target.dataset&&e.target.dataset.act==='mlUp'&&e.target.files&&e.target.files[0]){ const f=e.target.files[0], k=e.target.dataset.k; e.target.value=''; return mlFile(f,k); }
   { const t=e.target, ds=t.dataset||{};
     if(ds.clsort){ UI.clsort=t.value; render(); return; }
@@ -4739,7 +4747,7 @@ document.addEventListener('click',async e=>{
   if(/^tb[A-Z]/.test(a)){ e.preventDefault(); return tbAct(a,d); }
   if(/^msg[A-Z]/.test(a)){ e.preventDefault(); return msgAct(a,d); }
   if(/^rc[A-Z]/.test(a)){ e.preventDefault(); return rcAct(a,d); }
-  if(/^ml[A-Z]/.test(a)){ if(a==='mlUp') return; if(a!=='mlEnh') e.preventDefault(); return mlAct(a,d,el); }
+  if(/^ml[A-Z]/.test(a)){ if(a==='mlUp'||a==='mlLogoUp') return; if(a!=='mlEnh') e.preventDefault(); return mlAct(a,d,el); }
   if(/^ph[A-Z]/.test(a)){ e.preventDefault(); return phAct(a,d); }
   if(a==='bigOpen'){ e.preventDefault(); UI.big=1; render(); return; }
   if(a==='bigClose'){ e.preventDefault(); UI.big=0; render(); return; }
