@@ -567,6 +567,11 @@ html,body{touch-action:manipulation}
 .xmini .xb{padding:6px 8px 8px 10px}.xmini .xp{font-size:15px}
 .xplus{width:30px;height:30px;border-radius:50%;background:var(--navy);color:#fff;font-size:18px;display:grid;place-items:center}
 .xq{margin-left:auto;margin-right:6px;font-size:12px;font-weight:700;color:var(--navy)}
+.promo{display:flex;gap:8px}.promo input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.06em}
+.promo button{background:var(--navy);color:#fff;border-radius:12px;padding:0 16px;font-size:14px;font-weight:600}
+.pmsg{font-size:13px;color:var(--navy);font-weight:600;margin-top:6px;min-height:1px}.pmsg.err{color:var(--red)}
+.tot.sm{font-size:14px;color:var(--navy);margin-bottom:4px}.tot.sm b{font-size:16px}
+.drawer:not(.open){box-shadow:none}
 </style>
 </head>
 <body>
@@ -654,7 +659,7 @@ const PLATEAUX=[
   {id:'reveillon',name:'Réveillon',pers:'Pour 3 à 4 personnes',price:89,sub:'Langoustines et homard entier',c:{huitres:2,langou:2,homard:1},s:['mayo','echalote']},
 ];
 const COMPOSE=PLATEAUX.length;
-const eur=n=>n.toLocaleString('fr-FR')+' €';
+const eur=n=>{n=Math.round(n*100)/100;return n.toLocaleString('fr-FR',n%1?{minimumFractionDigits:2,maximumFractionDigits:2}:{})+' €';};
 
 /* ---- État ---- */
 let view=0, comp={huitres:1}, sauces={mayo:true,echalote:true}, cart=[], step='cart', pick={day:null,slot:null};
@@ -896,6 +901,11 @@ const xq=id=>{const l=cart.find(l=>l.ref==='x:'+id);return l?l.qty:0};
 function xset(id,d){const e=EXTRAS.find(x=>x.id===id);let l=cart.find(l=>l.ref==='x:'+id);if(!l&&d>0){l={ref:'x:'+id,name:e.name,desc:e.cat==='r'?'Rillettes · le pot':"Tartare d'algues · le pot",price:e.price,qty:0};cart.push(l);}if(!l)return;l.qty+=d;if(l.qty<=0)cart.splice(cart.indexOf(l),1);save();render();renderDrawer();}
 const xstep=(id,big)=>{const q=xq(id);return q?`<div class="step${big?' big':''}"><button data-x="${id}" data-d="-1" aria-label="Retirer">−</button><span class="tab">${q}</span><button data-x="${id}" data-d="1" aria-label="Ajouter">+</button></div>`:`<button class="xadd" data-x="${id}" data-d="1">Ajouter</button>`;};
 function xbind(root){root.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>xset(b.dataset.x,+b.dataset.d));}
+// Codes promo (pour les potes) : CODE → remise en %
+const PROMOS={'POTES10':10};let promo=null;
+const disc=s=>promo?Math.round(s*PROMOS[promo]/100*100)/100:0;
+function promoHTML(){return `<div class="fld"><label for="fPromo">Code promo</label><div class="promo"><input id="fPromo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Votre code" value="${promo||''}" ${promo?'disabled':''}><button id="pApply">${promo?'Retirer':'Appliquer'}</button></div><div class="pmsg" id="pMsg">${promo?`Code ${promo} : −${PROMOS[promo]} %`:''}</div></div>`;}
+function bindPromo(){$('pApply').onclick=()=>{if(promo){promo=null;renderDrawer();return;}const c=($('fPromo').value||'').trim().toUpperCase();if(PROMOS[c]){promo=c;renderDrawer();}else{$('pMsg').textContent=c?'Ce code n’est pas valable.':'Entrez un code.';$('pMsg').classList.add('err');}};$('fPromo').onkeydown=e=>{if(e.key==='Enter')$('pApply').click();};}
 function renderDrawer(){
   const body=$('dBody'),foot=$('dFoot'),s=sub(),gift=s>=GIFT_AT;
   if(step==='pickup'){
@@ -907,11 +917,13 @@ function renderDrawer(){
       <div class="fld"><span class="lb">Créneau</span><div class="pills">${slots.map(t=>`<button data-slot="${t}" aria-pressed="${pick.slot===t}">${t}</button>`).join('')}</div></div>
       <div class="fld"><label for="fName">Nom pour la commande</label><input id="fName" autocomplete="name" placeholder="Marie Le Goff" value="${pick.name||''}"></div>
       <div class="fld"><label for="fTel">Téléphone</label><input id="fTel" type="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${pick.tel||''}"></div>
-      <div class="fld"><label for="fMail">Email pour le reçu</label><input id="fMail" type="email" autocomplete="email" placeholder="marie@exemple.fr" value="${pick.mail||''}"></div>`;
+      <div class="fld"><label for="fMail">Email pour le reçu</label><input id="fMail" type="email" autocomplete="email" placeholder="marie@exemple.fr" value="${pick.mail||''}"></div>`+promoHTML();
+    bindPromo();
     $('bk').onclick=()=>{step='cart';renderDrawer();};
     body.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{pick.day=b.dataset.day;renderDrawer();});
     body.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{pick.slot=b.dataset.slot;renderDrawer();});
-    foot.innerHTML=`<div class="tot"><span>Total</span><b class="tab">${eur(s)}</b></div><button class="cta wide" id="pay">Payer ${eur(s)}</button><p class="small">Paiement sécurisé par Stripe</p>`;
+    const dd=disc(s),pt=s-dd;
+    foot.innerHTML=`${dd?`<div class="tot sm"><span>Code ${promo}</span><b class="tab">−${eur(dd)}</b></div>`:''}<div class="tot"><span>Total</span><b class="tab">${eur(pt)}</b></div><button class="cta wide" id="pay">Payer ${eur(pt)}</button><p class="small">Paiement sécurisé par Stripe</p>`;
     const check=()=>{$('pay').disabled=!(pick.day&&pick.slot&&(pick.name||'').trim().length>1&&(pick.tel||'').replace(/\D/g,'').length>=9);};
     ['fName','fTel','fMail'].forEach((id,i)=>$(id).oninput=e=>{pick[['name','tel','mail'][i]]=e.target.value;check();});
     check();$('pay').onclick=pay;return;
@@ -953,10 +965,10 @@ function pay(){
     step='done';$('dTitle').textContent='Commande confirmée';
     $('dBody').innerHTML=`<div class="done"><img src="${LOGO_TEXTE}" alt="Drevici Oyster Paris"><div class="eyebrow tab">Commande ${num}</div><h3>Merci, ${first}.</h3>
       <p>Votre plateau vous attend jeudi ${pick.day} décembre, ${pick.slot.replace(' – ',' à ')}, au 8 rue Biot.</p>
-      <div class="recap">${lines}<div style="margin-top:6px;padding-top:8px;box-shadow:inset 0 1px 0 var(--paper-2)"><span>Payé</span><b class="tab">${eur(s)}</b></div></div>
+      <div class="recap">${lines}${disc(s)?`<div><span>Code ${promo}</span><b class="tab">−${eur(disc(s))}</b></div>`:''}<div style="margin-top:6px;padding-top:8px;box-shadow:inset 0 1px 0 var(--paper-2)"><span>Payé</span><b class="tab">${eur(s-disc(s))}</b></div></div>
       <p class="small">Le reçu part par email. Donnez simplement votre nom au comptoir.</p></div>`;
     $('dFoot').innerHTML=`<button class="cta wide" id="fin">Retour aux plateaux</button>`;
-    $('fin').onclick=()=>{cart=[];step='cart';pick={day:null,slot:null};save();render();closeDrawer();};
+    $('fin').onclick=()=>{cart=[];promo=null;step='cart';pick={day:null,slot:null};save();render();closeDrawer();};
   },1100);
 }
 function openDrawer(){clearTimeout(tT);$('toast').classList.remove('show');if(step==='done')step='cart';renderDrawer();$('drawer').classList.add('open');$('scrim').classList.add('open');$('drawer').setAttribute('aria-hidden','false');}
