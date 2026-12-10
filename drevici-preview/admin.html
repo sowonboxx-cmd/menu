@@ -3898,7 +3898,7 @@ function pageCompte(){ return mtop(STAFF?'Accueil':'Tableau de bord','dash')+ph(
 const ML_MAX=3, ML_SLOTS=['main','g0','g1','g2'];
 const MLI={cal:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',srch:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h10"/>',vid:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',ig:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',wand:'<path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/>'};
 const mli=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${MLI[k]||''}</svg>`;
-function mlS(){ return UI.ml||(UI.ml={q:'',cat:'',p:null,m:null,fmt:'story',tpl:'full',lg:false,lgi:0,lgp:'haut',step:1,enh:true,cap:'',file:null,rep:null}); }
+function mlS(){ return UI.ml||(UI.ml={q:'',cat:'',p:null,m:null,fmt:'story',tpl:'full',halo:true,lg:false,lgi:0,lgp:'haut',step:1,enh:true,cap:'',file:null,rep:null}); }
 // Logos : pas de logo par défaut (souvent déjà dans la photo). Si on l'active, on choisit lequel (4 au plus) et où il va.
 const ML_POS=[['hg','En haut à gauche',8,8],['haut','En haut au milieu',15,8],['hd','En haut à droite',22,8],['bg','En bas à gauche',8,32],['bas','En bas au milieu',15,32],['bd','En bas à droite',22,32]];
 const mlLogos=()=>[DATA.restaurantLogo].concat(DATA.mediaLogos||[]).filter(Boolean).slice(0,4);
@@ -3998,6 +3998,7 @@ function pageMedia(){
       `<div class="ml-2"><div class="ml-cvw"><canvas id="mlCv" class="${S.fmt}"></canvas></div><div class="ml-side">
         <div class="ml-box"><b>Format</b><div class="seg ml-seg"><button type="button" class="${S.fmt==='story'?'on':''}" data-act="mlFmt" data-v="story">Story</button><button type="button" class="${S.fmt==='post'?'on':''}" data-act="mlFmt" data-v="post">Post</button></div></div>
         <div class="ml-box"><b>Modèle</b><div class="ml-tpls">${[['full','Plat et prix','Le nom et le prix sur la photo'],['clean','Photo seule','La photo, sans texte']].map(([k,l,s])=>`<button type="button" class="ml-tp${S.tpl===k?' on':''}" data-act="mlTpl" data-v="${k}"><b>${l}</b><small>${s}</small></button>`).join('')}</div>
+        ${S.tpl==='full'?`<b style="font-size:14px;margin-top:4px">Halo de couleur</b><div class="seg ml-seg"><button type="button" class="${S.halo!==false?'on':''}" data-act="mlHalo" data-v="1">Avec halo</button><button type="button" class="${S.halo===false?'on':''}" data-act="mlHalo" data-v="0">Sans halo</button></div>`:''}
         <p class="ml-note">Une promo pour remplir un soir creux ? Passez par <a href="#/comm/boost">Table Boost</a>.</p></div>
         ${(()=>{ const ls=mlLogos(); return `<div class="ml-box"><b>Logo</b><div class="seg ml-seg"><button type="button" class="${!S.lg?'on':''}" data-act="mlLg" data-v="0">Sans logo</button><button type="button" class="${S.lg?'on':''}" data-act="mlLg" data-v="1">Avec logo</button></div>${S.lg?`<p class="ml-note" style="margin-top:10px">Lequel</p><div class="ml-lgs">${ls.map((u,k)=>`<button type="button" class="ml-lg${S.lgi===k?' on':''}" data-act="mlLgi" data-v="${k}"><img src="${esc(u)}" alt=""></button>`).join('')}${ls.length<4?`<label class="ml-lg ml-lgadd" title="Ajouter un logo">${mli('img')}<span>Ajouter</span><input type="file" accept="image/*" hidden data-act="mlLogoUp"></label>`:''}</div><p class="ml-note" style="margin-top:10px">Où</p><div class="ml-pos">${ML_POS.map(([k,l,cx,cy])=>`<button type="button" class="${S.lgp===k?'on':''}" data-act="mlLgp" data-v="${k}" title="${l}" aria-label="${l}"><svg viewBox="0 0 30 40"><rect x="1.5" y="1.5" width="27" height="37" rx="4"/><circle cx="${cx}" cy="${cy}" r="4.2"/></svg></button>`).join('')}</div>`:'<p class="ml-note" style="margin-top:8px">Par défaut, aucun logo : il est souvent déjà dans la photo.</p>'}</div>`; })()}
         <button type="button" class="btn ml-go" data-act="mlStep" data-v="4">Continuer</button></div></div>`;
@@ -4030,13 +4031,15 @@ async function mlDraw(){
   const st=S.fmt==='story', putLogo=()=>{ if(!lg) return; const r=st?72:62, P=S.lgp||'haut', top=P[0]==='h', yy=top?(st?270:r+48):H-(st?300:r+48), xx=P==='haut'||P==='bas'?W/2:(P[1]==='g'?r+48:W-r-48); logo(xx,yy,P==='haut'?(st?78:66):r); };
   if(S.tpl==='clean'){ putLogo(); }
   else {
-    const g=x.createLinearGradient(0,H*.42,0,H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(.45,brand+'cc'); g.addColorStop(1,brand); x.fillStyle=g; x.fillRect(0,0,W,H);
+    // le halo de couleur (couleur du restaurant) en bas ; sans halo, juste une ombre légère pour lire le texte
+    if(S.halo!==false){ const g=x.createLinearGradient(0,H*.42,0,H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(.45,brand+'cc'); g.addColorStop(1,brand); x.fillStyle=g; x.fillRect(0,0,W,H); }
+    else { const g=x.createLinearGradient(0,H*.55,0,H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.45)'); x.fillStyle=g; x.fillRect(0,0,W,H); x.shadowColor='rgba(0,0,0,.55)'; x.shadowBlur=18; }
     if(lg&&S.lgp!=='bd'){ const g2=x.createLinearGradient(0,0,0,300); g2.addColorStop(0,'rgba(0,0,0,.35)'); g2.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=g2; x.fillRect(0,0,W,300); }
     const bottom=S.fmt==='story'?H-330:H-80; x.textAlign='center'; x.fillStyle='#fff';
     const p=mlPrice(it); x.font='700 46px Inter, system-ui, sans-serif'; if(p) x.fillText(p,W/2,bottom);
     x.font='700 92px "Playfair Display", Georgia, serif'; const ls=mlWrap(x,tr(it.name),W-160).slice(0,3); let y=bottom-(p?90:20)-(ls.length-1)*104; ls.forEach((l,k)=>x.fillText(l,W/2,y+k*104));
     x.font='700 32px Inter, system-ui, sans-serif'; x.letterSpacing='6px'; x.fillStyle='rgba(255,255,255,.8)'; x.fillText((DATA.restaurantName||'').toUpperCase(),W/2,y-110); x.letterSpacing='0px';
-    x.textAlign='left'; putLogo();
+    x.shadowColor='transparent'; x.shadowBlur=0; x.textAlign='left'; putLogo();
   }
   S.file=null; cv.toBlob(b=>{ if(b&&UI.ml===S){ S.file=new File([b],vzNorm(tr(it.name)).replace(/ /g,'-')+'-'+S.fmt+'.jpg',{type:'image/jpeg'}); const bt=document.querySelector('[data-act="mlShare"]'); if(bt){ bt.disabled=false; bt.lastChild.textContent='Publier sur Instagram'; } } },'image/jpeg',.92);
 }
@@ -4089,6 +4092,7 @@ async function mlAct(a,d,el){
   if(a==='mlCalD'){ S.calAdd.d=d.v; render(); return; }
   if(a==='mlCalF'){ S.calAdd.f=d.v; render(); return; }
   if(a==='mlCalOk'){ const K=S.calAdd, {it}=itemAt(S.p), u=mlGet(it,S.m); if(!u) return; calPlan().push({id:'c'+Date.now().toString(36),d:K.d,f:K.f,p:S.p,s:S.m,u,n:tr(it.name)}); S.calAdd=null; touch(true); toast('Ajouté au calendrier : '+calLong(K.d)); return; }
+  if(a==='mlHalo'){ S.halo=d.v==='1'; S.file=null; render(); return; }
   if(a==='mlLg'){ S.lg=d.v==='1'; S.file=null; render(); return; }
   if(a==='mlLgi'){ S.lgi=+d.v; S.file=null; render(); return; }
   if(a==='mlLgp'){ S.lgp=d.v; S.file=null; render(); return; }
