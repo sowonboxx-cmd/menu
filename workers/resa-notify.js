@@ -283,7 +283,8 @@ export default {
         if (!who) return json({ ok: false, error: 'Accès refusé' }, 403, cors);
         if (url.pathname === '/demande/log') {
           const ev = await sb(env, `request_events?client_slug=eq.${enc(slug)}&order=created_at.asc&limit=3000&select=kind,ref,action,actor_name,actor_email,body,created_at`).catch(() => []);
-          return json({ ok: true, events: ev || [] }, 200, cors);
+          // L'adresse de transfert de la boîte du resto (« Recevoir aussi vos emails dans Messages ») : signée, propre à l'établissement.
+          return json({ ok: true, events: ev || [], inbox: await replyAddr(env, slug, 'i', slug) }, 200, cors);
         }
         const r = await demandeAct(env, slug, who, b);
         return json(r, r.ok ? 200 : 400, cors);
@@ -402,15 +403,19 @@ async function contactMessage(env, b) {
   return { ok: true };
 }
 // ── Demandes : chaque geste est signé (qui, quand) ; la réponse part au nom du resto, signée par la personne ──
-// Pour l'instant seulement sur les copies de test (préview) : le site en ligne garde l'ancien fonctionnement jusqu'à « publie ».
-const appLink = (slug, hash) => /-test$/.test(slug) ? `https://drevici-preview.beltab.app/admin${hash}` : '';
-// Adresse de réponse propre à chaque conversation : repondre+<slug>.<m|r>.<ref>.<signature>@beltab.app
-// (sous-adressage Cloudflare : une seule règle « repondre » envoie tout vers ce Worker). Copie de test seulement pour l'instant.
+// Copies de test (préview) + établissements passés au nouveau Messages (Drevici Paris et Surzur, publié le 11/12/2026).
+const APP_ADMIN = { 'drevici-paris': 'https://drevici.beltab.app/admin', 'drevici-surzur': 'https://drevici-surzur.beltab.app/admin' };
+const appLink = (slug, hash) => /-test$/.test(slug) ? `https://drevici-preview.beltab.app/admin${hash}` : APP_ADMIN[slug] ? APP_ADMIN[slug] + hash : '';
+// Adresse de réponse propre à chaque conversation : repondre+<m|r|i>.<…>.<signature>@beltab.app
+// (sous-adressage Cloudflare : une seule règle « repondre » envoie tout vers ce Worker).
+//   m.<id du message>       réponse du client à un message
+//   r.<slug>.<ref>          réponse du client à l'email de sa réservation
+//   i.<slug>                boîte du resto transférée : chaque email reçu devient une conversation (11/12/2026)
 const REPLY_USER = 'repondre', REPLY_DOMAIN = 'beltab.app';
 async function replyAddr(env, slug, kind, ref) {
-  if (!/-test$/.test(slug) || !ref) return '';
+  if (!(/-test$/.test(slug) || APP_ADMIN[slug]) || !ref) return '';
   // Partie avant @ limitée à 64 caractères : un message = son identifiant sans tirets (le resto se retrouve par la base).
-  const t = (kind === 'm' ? `m.${String(ref).replace(/-/g, '')}` : `r.${slug}.${ref}`).toLowerCase();
+  const t = (kind === 'm' ? `m.${String(ref).replace(/-/g, '')}` : kind === 'i' ? `i.${slug}` : `r.${slug}.${ref}`).toLowerCase();
   return `${REPLY_USER}+${t}.${(await sign(env, 'mail:' + t)).slice(0, 8)}@${REPLY_DOMAIN}`;
 }
 function decodePart(body, cte, cs) {
@@ -443,12 +448,59 @@ function mailBody(raw) {
   const c2 = t.search(/\n-{2,}\s*(Original Message|Message d’origine|Message d'origine)/i); if (c2 > 0) t = t.slice(0, c2);
   return t.split('\n').filter(l => !/^\s*>/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
 }
+// En-têtes d'un email (lignes repliées dépliées) et mots encodés =?utf-8?B|Q?…?=
+function mailHead(raw) { const i = raw.search(/\r?\n\r?\n/); return (i < 0 ? raw : raw.slice(0, i)).replace(/\r?\n[ \t]+/g, ' '); }
+const hdr = (head, k) => ((head.match(new RegExp('^' + k + ':[ \\t]*(.*)$', 'im')) || [])[1] || '').trim();
+function mimeWords(s) {
+  return String(s || '').replace(/=\?([^?]+)\?([bq])\?([^?]*)\?=(\s+(?==\?))?/gi, (_, cs, enc, txt) => {
+    try {
+      let bytes;
+      if (enc.toLowerCase() === 'b') { const b = atob(txt); bytes = Uint8Array.from(b, c => c.charCodeAt(0)); }
+      else { const q = txt.replace(/_/g, ' '), out = []; for (let i = 0; i < q.length; i++) { if (q[i] === '=' && /^[0-9A-F]{2}$/i.test(q.substr(i + 1, 2))) { out.push(parseInt(q.substr(i + 1, 2), 16)); i += 2; } else out.push(q.charCodeAt(i)); } bytes = new Uint8Array(out); }
+      return new TextDecoder(cs).decode(bytes);
+    } catch (e) { return txt; }
+  });
+}
+function mailAddr(v) {
+  const s = mimeWords(v), e = ((s.match(/<([^>]+)>/) || [])[1] || (s.match(/[^\s<>"]+@[^\s<>"]+/) || [])[0] || '').trim().toLowerCase();
+  const n = s.replace(/<[^>]*>/, '').replace(/"/g, '').trim();
+  return { email: e, name: n && !n.includes('@') ? n.slice(0, 80) : '' };
+}
+// Boîte du resto transférée vers repondre+i.<slug>.<sig> : chaque vrai email d'une personne devient une conversation.
+// On laisse de côté les newsletters, notifications, réponses automatiques et nos propres alertes (sinon boucle).
+async function inboundBox(env, slug, message, raw) {
+  const st = await settings(env, slug); if (!st) return;
+  const head = mailHead(raw), from = mailAddr(hdr(head, 'reply-to') || hdr(head, 'from')), subj = mimeWords(hdr(head, 'subject')).slice(0, 200);
+  const sender = mailAddr(hdr(head, 'from')).email;
+  const gmailCheck = /forwarding-noreply@google\.com/.test(sender);          // confirmation du transfert Gmail : on la laisse passer
+  if (!gmailCheck) {
+    const own = [env.SENDER_EMAIL, st.reply_to, ...String(st.notify_email || '').split(/[,;\s]+/)].map(x => String(x || '').trim().toLowerCase()).filter(Boolean);
+    if (!from.email || own.includes(from.email) || own.includes(sender) || /@beltab\.app$/.test(sender)) return;
+    if (/^(no-?reply|ne-?pas-?repondre|notifications?|mailer-daemon|postmaster|bounce)/i.test(sender.split('@')[0])) return;
+    if (hdr(head, 'list-unsubscribe') || hdr(head, 'list-id') || /^(bulk|list|junk)$/i.test(hdr(head, 'precedence'))) return;
+    if (/^auto-/i.test(hdr(head, 'auto-submitted')) || /\b(auto|ooo)\b/i.test(hdr(head, 'x-autoreply') + hdr(head, 'x-autorespond'))) return;
+  }
+  const body = mailBody(raw) || '(message sans texte)';
+  const text = (subj ? `Objet : ${subj}\n\n` : '') + body;
+  // Même personne, conversation encore ouverte depuis moins de 30 jours : on y ajoute l'email au lieu d'en ouvrir une autre.
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const ex = await sb(env, `contact_messages?client_slug=eq.${enc(slug)}&email=eq.${enc(from.email)}&status=neq.done&created_at=gte.${enc(since)}&order=created_at.desc&limit=1&select=*`).catch(() => []);
+  const msg = ex && ex[0];
+  if (msg) {
+    await sb(env, 'request_events', { method: 'POST', body: { client_slug: slug, kind: 'msg', ref: String(msg.id), action: 'client', actor_email: from.email, actor_name: msg.name, body: text } });
+    await sb(env, `contact_messages?id=eq.${enc(msg.id)}&client_slug=eq.${enc(slug)}`, { method: 'PATCH', body: { status: 'new' } }).catch(() => {});
+    return;
+  }
+  await sb(env, 'contact_messages', { method: 'POST', body: { client_slug: slug, name: from.name || from.email, email: from.email, phone: null, message: text.slice(0, 4000), status: 'new', page: 'email' } });
+  // Pas d'alerte : l'email est déjà arrivé dans la boîte du resto.
+}
 async function inboundMail(env, message) {
   const to = String(message.to || '').toLowerCase();
-  const m = to.match(new RegExp('^' + REPLY_USER + '\\+(m\\.([a-f0-9]{32})|r\\.([a-z0-9-]+)\\.([a-z0-9-]+))\\.([a-f0-9]{8})@'));
+  const m = to.match(new RegExp('^' + REPLY_USER + '\\+(m\\.([a-f0-9]{32})|r\\.([a-z0-9-]+)\\.([a-z0-9-]+)|i\\.([a-z0-9-]+))\\.([a-f0-9]{8})@'));
   if (!m) return;
-  const t = m[1], kind = t[0], sig = m[5];
+  const t = m[1], kind = t[0], sig = m[6];
   if ((await sign(env, 'mail:' + t)).slice(0, 8) !== sig) return;
+  if (kind === 'i') return inboundBox(env, m[5], message, await new Response(message.raw).text());
   let slug = m[3] || '', ref = m[4] || '', msg;
   if (kind === 'm') {
     const h = m[2], id = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;

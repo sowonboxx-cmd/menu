@@ -1684,6 +1684,9 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 .ml-cvw{display:flex;justify-content:center}.ml-cvw canvas{border-radius:16px;box-shadow:0 14px 30px -14px rgba(0,0,0,.45);background:#eee;max-width:100%}.ml-cvw canvas.story{width:min(320px,80vw);aspect-ratio:9/16}.ml-cvw canvas.post{width:min(420px,90vw);aspect-ratio:4/5}
 .ml-vprev{width:min(320px,80vw);aspect-ratio:9/16;object-fit:cover;border-radius:16px}
 /* Calendrier éditorial (réseaux sociaux) */
+.mbox-open{display:inline-flex;align-items:center;gap:8px;border:0;background:var(--card,#fff);border-radius:99px;padding:9px 14px;margin:0 0 12px;font-weight:600;font-size:13.5px;font-family:inherit;color:inherit;cursor:pointer}.mbox-open svg{width:17px;height:17px}
+.mbox{background:var(--card,#fff);border-radius:16px;padding:14px 16px;margin:0 0 14px;font-size:14px;line-height:1.5}.mbox-h{display:flex;justify-content:space-between;align-items:center}.mbox-h b{font-size:15px}.mbox p{margin:6px 0}
+.mbox-a{display:flex;gap:8px;align-items:center;margin:10px 0}.mbox-a code{flex:1;min-width:0;overflow-wrap:anywhere;background:var(--bg,#f3f1ec);border-radius:10px;padding:9px 11px;font-size:13px}.mbox ol{margin:6px 0;padding-left:20px}.mbox-n{color:var(--mut,#6b7280);font-size:13px}
 .cal{max-width:760px}.cal-bar{display:flex;align-items:center;gap:10px;margin:4px 0 12px}.cal-bar .seg{flex:none}.cal-per{flex:1;display:flex;align-items:center;justify-content:center;gap:10px}.cal-per b{font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;min-width:170px;text-align:center}
 @media (max-width:600px){.cal-c:has(.cal-in){flex-wrap:wrap;align-items:flex-start}.cal-c:has(.cal-in) .cal-act{flex:1 1 100%;flex-direction:row;justify-content:space-between;align-items:center}.cal-in{font-size:16px}.cal-add .btn{flex:1 1 100%;justify-content:center}}
 @media (max-width:600px){.cal-bar{flex-wrap:wrap}.cal-per{flex-basis:100%;justify-content:space-between}.cal-per b{min-width:0}}
@@ -3013,7 +3016,8 @@ let EVTS=[];
 const cxBottom=()=>{ const b=document.getElementById('cxBody'); if(b) b.scrollTop=b.scrollHeight; };
 document.addEventListener('input',e=>{ const t=e.target; if(t&&t.id==='dmTxt'){ t.style.height='auto'; t.style.height=Math.min(t.scrollHeight,160)+'px'; } });
 const dmHead=()=>({'Authorization':'Bearer '+(SESSION&&SESSION.access_token||''),'Content-Type':'application/json'});
-async function dmLoad(){ try{ const r=await fetch(NOTIFY_URL+'/demande/log',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG})}); const j=await r.json(); if(j&&j.ok){ EVTS=j.events||[]; if(PG==='messages'||PG==='dash') render(); } }catch(e){} }
+async function dmLoad(){ try{ const r=await fetch(NOTIFY_URL+'/demande/log',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG})}); const j=await r.json(); if(j&&j.ok){ EVTS=j.events||[]; INBOX=j.inbox||''; if(PG==='messages'||PG==='dash') render(); } }catch(e){} }
+let INBOX='';
 const dmEv=(kind,ref)=>EVTS.filter(e=>e.kind===kind&&String(e.ref)===String(ref));
 function dmState(m){ let st=m.status==='done'?'done':m.status==='new'?'new':'wait', by='', how='';
   dmEv('msg',m.id).forEach(e=>{ if(e.action==='read'||e.action==='take'){ if(st==='new') st='wait'; by=by||e.actor_name; } else if(e.action==='reply'){ st='done'; by=e.actor_name; how='reply'; } else if(e.action==='done'){ st='done'; by=e.actor_name; how='done'; } else if(e.action==='reopen'){ st='wait'; } else if(e.action==='client'){ st='new'; by=''; how=''; } });
@@ -3024,7 +3028,7 @@ function msgItem(m,on){ const s=dmState(m); return `<button type="button" class=
 const MSG_COLS=['#c0392b','#2441b8','#7d3cc8','#b07a12','#0f7a5a','#c2185b','#1f6f8b'];
 const msgCol=n=>{ let h=0; String(n||'').split('').forEach(c=>h=(h*31+c.charCodeAt(0))>>>0); return MSG_COLS[h%MSG_COLS.length]; };
 const dmLast=m=>{ const r=dmEv('msg',m.id).filter(e=>e.action==='reply'||e.action==='client').slice(-1)[0]; return r?(r.action==='reply'?'Vous : ':'')+r.body:String(m.message||''); };
-const dmFrom=m=>m.resa_ref?'Réservation '+String(m.resa_ref).toUpperCase():'Message du site';
+const dmFrom=m=>m.resa_ref?'Réservation '+String(m.resa_ref).toUpperCase():m.page==='email'?'Email reçu':'Message du site';
 const dmH=v=>new Date(v).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 const dmDay=v=>{ const d=new Date(v), t=new Date(); const y=new Date(t); y.setDate(t.getDate()-1); const k=x=>x.toDateString();
   return k(d)===k(t)?'Aujourd’hui':k(d)===k(y)?'Hier':tbCap(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})); };
@@ -3059,10 +3063,19 @@ function pageMessages(){ UI.msel=ARG||(isMob()?null:UI.msel); const sel=MSGS.fin
   const tabs=[['all','Tous'],['new','Non lus'],['wait','En attente']].map(([k,l])=>`<button type="button" class="${tab===k?'on':''}" data-act="msgTab" data-v="${k}">${l}<em>${n[k]}</em></button>`).join('');
   const rows=MSGS.filter(inTab);
   const list=rows.length?rows.map(m=>msgItem(m,sel===m)).join(''):`<p class="msg-empty">${MSGS.length?'Rien ici pour l’instant.':'Aucun message pour l’instant. Les messages envoyés avec le bouton « Message » de votre site arrivent ici.'}</p>`;
-  return head+ph('',`Messages et questions des clients. Toute l’équipe voit qui s’en occupe et ce qui a été répondu.`,'')+
+  // Les emails reçus sur l'adresse du restaurant arrivent aussi ici : il suffit de transférer la boîte vers l'adresse ci-dessous (Will, 11/12/2026).
+  const ib=!INBOX?'':UI.mbox?`<div class="mbox"><div class="mbox-h"><b>Recevoir aussi vos emails ici</b><button type="button" class="lk" data-act="msgBox">Fermer</button></div>
+    <p>Les emails envoyés à l'adresse du restaurant arrivent aussi dans Messages, comme ceux du site. Ils restent dans votre boîte mail. Les newsletters et notifications ne sont pas reprises.</p>
+    <div class="mbox-a"><code>${esc(INBOX)}</code><button type="button" class="btn" data-act="msgBoxCp">Copier</button></div>
+    <ol><li><b>Gmail</b> : Paramètres › Voir tous les paramètres › Transfert et POP/IMAP › Ajouter une adresse de transfert, collez l'adresse.</li><li>Gmail envoie un code de confirmation : il arrive ici, dans Messages. Recopiez-le dans Gmail.</li><li>Choisissez « Transférer une copie… et conserver la copie dans la boîte de réception ».</li></ol>
+    <p class="mbox-n">Outlook : Paramètres › Courrier › Transfert. Autre messagerie : cherchez « transfert automatique ».</p></div>`
+    :`<button type="button" class="mbox-open" data-act="msgBox">${mli('mail')}Recevoir aussi les emails du restaurant ici</button>`;
+  return head+ph('',`Messages et questions des clients. Toute l’équipe voit qui s’en occupe et ce qui a été répondu.`,'')+ib+
     `<section class="cx${isMob()?' mob':''}"><div class="cx-ls"><div class="cx-tabs">${tabs}</div><div class="cx-list">${list}</div></div>${isMob()?'':`<div class="cx-rt">${sel?msgDetail(sel):'<p class="msg-empty cx-pick">Choisissez une demande.</p>'}</div>`}</section>`; }
 async function msgAct(a,d){ const m=MSGS.find(x=>String(x.id)===String(d.id));
   if(a==='msgTab'){ UI.mtab=d.v; render(); return; }
+  if(a==='msgBox'){ UI.mbox=!UI.mbox; render(); return; }
+  if(a==='msgBoxCp'){ try{ await navigator.clipboard.writeText(INBOX); toast('Adresse copiée'); }catch(e){ toast('Sélectionnez l’adresse pour la copier'); } return; }
   if(a==='msgInfo'){ if(event&&event.target&&event.target.closest&&event.target.closest('.cx-card')&&!event.target.closest('.cx-x')&&!event.target.closest('.cx-who-btn')) return; UI.minfo=String(UI.minfo)===String(d.id)?null:d.id; render(); return; }
   if(a==='msgGo'||a==='msgSend'){ const ta=document.getElementById('dmTxt'), txt=a==='msgSend'&&ta?ta.value:'';
     if(a==='msgSend'&&!txt.trim()){ toast('Écrivez votre réponse'); return; }
@@ -3904,7 +3917,7 @@ function pageCompte(){ return mtop(STAFF?'Accueil':'Tableau de bord','dash')+ph(
 // Parcours : le plat → la photo → un modèle (story ou post) → le texte prêt à copier → Instagram s'ouvre (feuille de partage du téléphone).
 // Une photo prise ici est améliorée (lumière, couleurs, cadrage) puis compressée avant l'envoi : elle ne pèse que quelques centaines de Ko.
 const ML_MAX=3, ML_SLOTS=['main','g0','g1','g2'];
-const MLI={cal:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',srch:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h10"/>',vid:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',ig:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',wand:'<path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/>'};
+const MLI={mail:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',srch:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h10"/>',vid:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',ig:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',wand:'<path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/>'};
 const mli=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${MLI[k]||''}</svg>`;
 function mlS(){ return UI.ml||(UI.ml={q:'',cat:'',p:null,m:null,fmt:'story',tpl:'full',halo:true,lg:false,lgi:0,lgp:'haut',step:1,enh:true,cap:'',file:null,rep:null}); }
 // Logos : pas de logo par défaut (souvent déjà dans la photo). Si on l'active, on choisit lequel (4 au plus) et où il va.
