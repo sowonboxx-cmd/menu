@@ -1685,6 +1685,13 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 .ml-cvw{display:flex;justify-content:center}.ml-cvw canvas{border-radius:16px;box-shadow:0 14px 30px -14px rgba(0,0,0,.45);background:#eee;max-width:100%}.ml-cvw canvas.story{width:min(320px,80vw);aspect-ratio:9/16}.ml-cvw canvas.post{width:min(420px,90vw);aspect-ratio:4/5}
 .ml-vprev{width:min(320px,80vw);aspect-ratio:9/16;object-fit:cover;border-radius:16px}
 /* Calendrier éditorial (réseaux sociaux) */
+.pus-bg{position:fixed;inset:0;background:rgba(15,18,30,.45);z-index:9000}
+.pus{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9001;background:var(--card,#fff);color:var(--ink,#16181d);border-radius:24px;padding:22px 20px 14px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:pusUp .28s ease-out}
+@keyframes pusUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.pus-ic{width:56px;height:56px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;background:var(--acc,#10285e);color:#fff}.pus-ic svg{width:28px;height:28px}
+.pus>b{display:block;font-size:19px;line-height:1.25;margin-bottom:6px}.pus p{margin:0 0 14px;font-size:14.5px;line-height:1.45;color:var(--mut,#6b7280)}
+.pus-st{text-align:left;margin:0 0 14px;padding-left:22px;font-size:14.5px;line-height:1.7}.pus-k{display:inline-flex;align-items:center;gap:4px;font-weight:700}.pus-k svg{width:16px;height:16px}
+.pus-go{display:block;width:100%;padding:15px;font-size:16px;justify-content:center}.pus-later{display:block;margin:8px auto 0;padding:8px;font-size:14px}
 .pu{display:flex;align-items:center;gap:12px;background:var(--card,#fff);border-radius:16px;padding:12px 14px;margin:0 0 14px;font-size:13.5px;line-height:1.4}.pu b{display:block;font-size:14.5px}.pu small{display:block;color:var(--mut,#6b7280)}.pu small svg{width:14px;height:14px;vertical-align:-2px}.pu>div{flex:1;min-width:0}
 .pu-ic{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--acc,#10285e) 10%,transparent);color:var(--acc,#10285e)}.pu-ic svg{width:19px;height:19px}.pu.on .pu-ic{background:#e5f7ed;color:#178a4c}.pu-a{display:flex;gap:10px;align-items:center;flex:none}
 @media (max-width:600px){.pu{flex-wrap:wrap}.pu-a{flex:1 1 100%;justify-content:flex-end}}
@@ -3036,7 +3043,22 @@ async function pushInit(){
     if(sub) fetch(NOTIFY_URL+'/push/sub',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,sub:sub.toJSON(),app:location.origin+location.pathname})}).catch(()=>{});
   }catch(e){ PUSH=''; }
   if(PG==='dash'||PG==='messages') render();
+  puSheet();
 }
+// Bandeau bien visible à chaque ouverture sur téléphone, tant que les notifications ne sont pas activées (Will, 11/12/2026).
+// « Plus tard » le cache jusqu'à la prochaine ouverture de l'app.
+function puSheet(show){
+  let el=document.getElementById('puSheet');
+  if(show===false||PUSH==='on'||!(PUSH==='off'||PUSH==='ios')||!isMob()){ if(el) el.remove(); return; }
+  try{ if(sessionStorage.getItem('pu-later')) return; }catch(e){}
+  if(!el){ el=document.createElement('div'); el.id='puSheet'; document.body.appendChild(el); }
+  const ios=PUSH==='ios';
+  el.innerHTML=`<div class="pus-bg" data-act="puLater"></div><div class="pus" role="dialog" aria-label="Notifications"><span class="pus-ic">${mli('bell')}</span>
+    <b>Ne ratez plus une réservation ni un message</b>
+    <p>Activez les notifications sur ce téléphone : chaque réservation, message du site, email reçu et réponse d’un client arrive ici, tout de suite.</p>
+    ${ios?`<ol class="pus-st"><li>Touchez <span class="pus-k">${mli('share')} Partager</span> en bas de Safari</li><li>Choisissez <span class="pus-k">Sur l’écran d’accueil</span></li><li>Ouvrez l’admin depuis la nouvelle icône, puis touchez « Activer »</li></ol><button type="button" class="btn pus-go" data-act="puLater">J’ai compris</button>`
+      :`<button type="button" class="btn pus-go" data-act="puOn">Activer les notifications</button>`}
+    <button type="button" class="lk pus-later" data-act="puLater">Plus tard</button></div>`; }
 function pushKey(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); const b=atob(s+'==='.slice((s.length+3)%4)); return Uint8Array.from(b,c=>c.charCodeAt(0)); }
 async function pushOn(){
   try{
@@ -4942,7 +4964,8 @@ document.addEventListener('click',async e=>{
   if(a==='vlJump'){ e.preventDefault(); const el=document.getElementById('vl-'+d.i); if(el) window.scrollTo({top:el.getBoundingClientRect().top+scrollY-118,behavior:'smooth'}); return; }
   if(a==='topMenu'){ if(e.target.closest('.tbm-c a')){ UI.tbm=''; return; } e.preventDefault(); UI.tbm=(d.v&&UI.tbm!==d.v)?d.v:''; render(); return; }
   if(/^tb[A-Z]/.test(a)){ e.preventDefault(); return tbAct(a,d); }
-  if(a==='puOn'){ e.preventDefault(); return pushOn(); }
+  if(a==='puLater'){ e.preventDefault(); try{ sessionStorage.setItem('pu-later','1'); }catch(x){} return puSheet(false); }
+  if(a==='puOn'){ e.preventDefault(); puSheet(false); return pushOn(); }
   if(a==='puOff'){ e.preventDefault(); return pushOff(); }
   if(a==='puTest'){ e.preventDefault(); return pushTest(); }
   if(/^msg[A-Z]/.test(a)){ e.preventDefault(); return msgAct(a,d); }
