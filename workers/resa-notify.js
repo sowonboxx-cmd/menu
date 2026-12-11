@@ -31,6 +31,34 @@ export default {
       }
     }
     if ((req.method === 'GET' || req.method === 'POST') && url.pathname === '/unsub') return unsub(env, url);
+    // ── Notifications sur téléphone de l'admin (11/12/2026) ──
+    if (req.method === 'GET' && url.pathname === '/push/key') {
+      try { return json({ ok: true, key: (await vapid(env)).pub }, 200, cors); }
+      catch (e) { return json({ ok: false, error: String(e && e.message || e) }, 500, cors); }
+    }
+    if (req.method === 'POST' && ['/push/sub', '/push/unsub', '/push/test'].includes(url.pathname)) {
+      try {
+        const b = await req.json().catch(() => ({}));
+        const slug = String(b.slug || '');
+        const who = await adminOf(env, req, slug) || await staffOf(env, req, slug, 'resa');
+        if (!who) return json({ ok: false, error: 'Accès refusé' }, 403, cors);
+        const s = b.sub || {}, ep = String(s.endpoint || b.endpoint || '');
+        if (!/^https:\/\//.test(ep)) return json({ ok: false, error: 'abonnement invalide' }, 400, cors);
+        if (url.pathname === '/push/unsub') { await sb(env, `push_subs?endpoint=eq.${enc(ep)}`, { method: 'DELETE' }); return json({ ok: true }, 200, cors); }
+        if (url.pathname === '/push/sub') {
+          const k = s.keys || {};
+          if (!k.p256dh || !k.auth) return json({ ok: false, error: 'abonnement invalide' }, 400, cors);
+          const app = /^https:\/\/[a-z0-9.-]+\.(beltab\.app|drevicioyster\.com)\//.test(String(b.app || '')) ? String(b.app).split('#')[0] : (appLink(slug, '') || '');
+          await sb(env, 'push_subs?on_conflict=endpoint', { method: 'POST', prefer: 'resolution=merge-duplicates',
+            body: { fam: familyOf(slug)[0], client_slug: slug, endpoint: ep, p256dh: k.p256dh, auth: k.auth, user_id: who.id, user_email: String(who.email || '').toLowerCase(), app_url: app } });
+          return json({ ok: true }, 200, cors);
+        }
+        const rows = await sb(env, `push_subs?endpoint=eq.${enc(ep)}&select=*`);
+        if (!rows || !rows[0]) return json({ ok: false, error: 'pas abonné' }, 404, cors);
+        const r = await sendPush(env, rows[0], { title: 'Notifications activées', body: 'Vous recevrez ici les réservations et les messages.', hash: '#/messages', tag: 'test' });
+        return json({ ok: r }, 200, cors);
+      } catch (e) { return json({ ok: false, error: String(e && e.message || e) }, 500, cors); }
+    }
     // ── Message d'un client depuis le site (bouton « Message ») ──
     // Statistiques du site : un signal par visite / clic (envoyé par navigator.sendBeacon, sans cookie).
     if (req.method === 'POST' && url.pathname === '/t') {
@@ -330,6 +358,7 @@ async function notifyNew(env, slug, ref) {
   for (const e of to) jobs.push(sendEmail(env, st, e, st.restaurant_name,
     `Nouvelle réservation · ${r.date_label} · ${r.slot} · ${r.covers} pers.`, mailResto(st, r, appLink(slug, '#/resa')),
     (shared && e !== shared) ? shared : r.from_email));
+  jobs.push(pushFam(env, slug, { title: 'Nouvelle réservation', body: `${r.from_name || 'Un client'} · ${r.date_label} · ${r.slot} · ${r.covers} pers.`, hash: '#/resa', tag: 'resa-' + r.ref }));
   const res = await Promise.allSettled(jobs);
   return { ok: true, sent: res.filter(x => x.status === 'fulfilled').length };
 }
@@ -396,6 +425,7 @@ async function contactMessage(env, b) {
   if (email) await sb(env, 'rpc/resa_upsert_client', { method: 'POST', body: {
     p_slug: slug, p_email: email, p_phone: normPhone(phone) || '', p_name: name, p_optin: b.optin === true } }).catch(() => {});
   const link = appLink(slug, '#/messages');
+  await pushFam(env, slug, { title: `Message de ${name}`, body: message, hash: '#/messages', tag: 'msg' });
   // Nouveau fonctionnement (07/12/2026) : l'alerte d'un message part sur la seule boîte commune du resto (reply_to) ; on répond dans l'app.
   const to = link && st.reply_to ? String(st.reply_to).toLowerCase()
     : [...new Set([st.notify_email, env.ADMIN_EMAIL].filter(Boolean).join(',').split(/[,;\s]+/).filter(Boolean).map(x => x.toLowerCase()))].join(',');
@@ -489,10 +519,13 @@ async function inboundBox(env, slug, message, raw) {
   if (msg) {
     await sb(env, 'request_events', { method: 'POST', body: { client_slug: slug, kind: 'msg', ref: String(msg.id), action: 'client', actor_email: from.email, actor_name: msg.name, body: text } });
     await sb(env, `contact_messages?id=eq.${enc(msg.id)}&client_slug=eq.${enc(slug)}`, { method: 'PATCH', body: { status: 'new' } }).catch(() => {});
+    await pushFam(env, slug, { title: `Email de ${msg.name}`, body: subj || body, hash: '#/messages/' + msg.id, tag: 'msg-' + msg.id });
     return;
   }
-  await sb(env, 'contact_messages', { method: 'POST', body: { client_slug: slug, name: from.name || from.email, email: from.email, phone: null, message: text.slice(0, 4000), status: 'new', page: 'email' } });
-  // Pas d'alerte : l'email est déjà arrivé dans la boîte du resto.
+  const ins = await sb(env, 'contact_messages', { method: 'POST', prefer: 'return=representation', body: { client_slug: slug, name: from.name || from.email, email: from.email, phone: null, message: text.slice(0, 4000), status: 'new', page: 'email' } });
+  // Pas d'alerte par email (il est déjà dans la boîte du resto) ; une notification sur les téléphones de l'équipe.
+  const nm = ins && ins[0];
+  await pushFam(env, slug, { title: `Email de ${from.name || from.email}`, body: subj || body, hash: nm ? '#/messages/' + nm.id : '#/messages', tag: 'msg-' + (nm ? nm.id : '') });
 }
 async function inboundMail(env, message) {
   const to = String(message.to || '').toLowerCase();
@@ -521,12 +554,14 @@ async function inboundMail(env, message) {
       const ins = await sb(env, 'contact_messages', { method: 'POST', prefer: 'return=representation', body: { client_slug: slug, name: r.from_name || from, email: r.from_email || from, phone: r.phone || null, message: text, status: 'new', resa_ref: r.ref } });
       msg = ins && ins[0];
       if (msg) await sendEmail(env, st, st.reply_to, st.restaurant_name, `Nouveau message de ${msg.name} (sa réservation ${r.ref})`, mailMessage(st, { name: msg.name, message: text }, appLink(slug, '#/messages/' + msg.id)), st.reply_to).catch(() => {});
+      if (msg) await pushFam(env, slug, { title: `Message de ${msg.name}`, body: text, hash: '#/messages/' + msg.id, tag: 'msg-' + msg.id });
       return;
     }
   }
   await sb(env, 'request_events', { method: 'POST', body: { client_slug: slug, kind: 'msg', ref: String(msg.id), action: 'client', actor_email: from, actor_name: msg.name, body: text } });
   await sb(env, `contact_messages?id=eq.${enc(msg.id)}&client_slug=eq.${enc(slug)}`, { method: 'PATCH', body: { status: 'new' } }).catch(() => {});
   await sendEmail(env, st, st.reply_to, st.restaurant_name, `Nouveau message de ${msg.name}`, mailMessage(st, { name: msg.name, message: text }, appLink(slug, '#/messages/' + msg.id)), st.reply_to).catch(() => {});
+  await pushFam(env, slug, { title: `Réponse de ${msg.name}`, body: text, hash: '#/messages/' + msg.id, tag: 'msg-' + msg.id });
 }
 const NAME_CACHE = new Map();
 async function actorName(env, who) {
@@ -716,6 +751,59 @@ async function sb(env, path, { method = 'GET', body, prefer } = {}) {
   if (!r.ok) throw new Error('Supabase ' + r.status + ' ' + await r.text());
   const t = await r.text();
   return t ? JSON.parse(t) : null;
+}
+// ════════════════ Notifications Web Push (téléphones de l'équipe) ════════════════
+// Clés VAPID créées une fois et gardées dans app_kv (lisible par le service seul) ; contenu chiffré (RFC 8291, aes128gcm).
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), c => c.charCodeAt(0));
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+let VAPID = null;
+async function vapid(env) {
+  if (VAPID) return VAPID;
+  let row = (await sb(env, `app_kv?key=eq.vapid&select=value`).catch(() => []))[0];
+  if (!row) {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey), pub = b64u(await crypto.subtle.exportKey('raw', kp.publicKey));
+    await sb(env, 'app_kv?on_conflict=key', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: { key: 'vapid', value: { jwk, pub } } });
+    row = (await sb(env, `app_kv?key=eq.vapid&select=value`))[0];
+  }
+  const key = await crypto.subtle.importKey('jwk', row.value.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  VAPID = { key, pub: row.value.pub }; return VAPID;
+}
+async function hmac(key, data) { const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return new Uint8Array(await crypto.subtle.sign('HMAC', k, data)); }
+async function pushBody(sub, text) {
+  const te = new TextEncoder(), ua = unb64u(sub.p256dh), authS = unb64u(sub.auth);
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const as = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, kp.privateKey, 256));
+  const ikm = await hmac(await hmac(authS, shared), cat(te.encode('WebPush: info\0'), ua, as, new Uint8Array([1])));
+  const salt = crypto.getRandomValues(new Uint8Array(16)), prk = await hmac(salt, ikm);
+  const cek = (await hmac(prk, cat(te.encode('Content-Encoding: aes128gcm\0'), new Uint8Array([1])))).slice(0, 16);
+  const nonce = (await hmac(prk, cat(te.encode('Content-Encoding: nonce\0'), new Uint8Array([1])))).slice(0, 12);
+  const k = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, k, cat(te.encode(text), new Uint8Array([2]))));
+  return cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([as.length]), as, ct);
+}
+async function sendPush(env, sub, data) {
+  try {
+    const V = await vapid(env), aud = new URL(sub.endpoint).origin;
+    const h = b64u(new TextEncoder().encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), c = b64u(new TextEncoder().encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://beltab.app' })));
+    const sig = b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, V.key, new TextEncoder().encode(h + '.' + c)));
+    const payload = JSON.stringify({ title: data.title, body: String(data.body || '').slice(0, 180), url: (sub.app_url || '') + (data.hash || ''), tag: data.tag || '' });
+    const r = await fetch(sub.endpoint, { method: 'POST', headers: { TTL: '86400', Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: `vapid t=${h}.${c}.${sig}, k=${V.pub}` }, body: await pushBody(sub, payload) });
+    if (r.status === 404 || r.status === 410) { await sb(env, `push_subs?id=eq.${enc(sub.id)}`, { method: 'DELETE' }).catch(() => {}); return false; }
+    if (!r.ok) { console.log('push', r.status, (await r.text()).slice(0, 200)); return false; }
+    return true;
+  } catch (e) { console.log('push err', e && e.message); return false; }
+}
+// Tous les téléphones abonnés de l'établissement ; un évènement de la copie de test ne va qu'aux téléphones abonnés depuis la préview.
+async function pushFam(env, slug, data) {
+  try {
+    const subs = await sb(env, `push_subs?fam=eq.${enc(familyOf(slug)[0])}&select=*`) || [];
+    const test = /-test$/.test(slug);
+    await Promise.allSettled(subs.filter(s => !test || /-test$/.test(s.client_slug)).map(s => sendPush(env, s, data)));
+  } catch (e) { console.log('pushFam', e && e.message); }
 }
 // « +33 6 12 34 56 78 » / « 06 12… » → « 33612345678 » (format Brevo). '' si absent.
 function normPhone(p) {
