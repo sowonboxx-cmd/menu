@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="admin.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Drevici Admin">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1684,6 +1685,17 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 .ml-cvw{display:flex;justify-content:center}.ml-cvw canvas{border-radius:16px;box-shadow:0 14px 30px -14px rgba(0,0,0,.45);background:#eee;max-width:100%}.ml-cvw canvas.story{width:min(320px,80vw);aspect-ratio:9/16}.ml-cvw canvas.post{width:min(420px,90vw);aspect-ratio:4/5}
 .ml-vprev{width:min(320px,80vw);aspect-ratio:9/16;object-fit:cover;border-radius:16px}
 /* Calendrier éditorial (réseaux sociaux) */
+.pus-bg{position:fixed;inset:0;background:rgba(15,18,30,.45);z-index:9000}
+.pus{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9001;background:#1f8f45;color:#fff;border-radius:24px;padding:22px 20px 14px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:pusUp .28s ease-out}
+@keyframes pusUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.pus-ic{width:56px;height:56px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#1f8f45;animation:pusRing 1.6s ease-in-out infinite}@keyframes pusRing{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}}.pus-ic svg{width:28px;height:28px}
+.pus>b{display:block;font-size:19px;line-height:1.25;margin-bottom:6px}.pus p{margin:0 0 14px;font-size:14.5px;line-height:1.45;color:rgba(255,255,255,.9)}
+.pus-st{text-align:left;margin:0 0 14px;padding-left:22px;font-size:14.5px;line-height:1.7}.pus-k{display:inline-flex;align-items:center;gap:4px;font-weight:700}.pus-k svg{width:16px;height:16px}
+.pus .pus-go{display:block;width:100%;padding:15px;font-size:16px;justify-content:center;background:#fff!important;color:#1f8f45!important}.pus .pus-later{display:block;margin:8px auto 0;padding:8px;font-size:14px;color:#fff!important;opacity:.85}
+.pu{display:flex;align-items:center;gap:12px;background:var(--card,#fff);border-radius:16px;padding:12px 14px;margin:0 0 14px;font-size:13.5px;line-height:1.4}.pu b{display:block;font-size:14.5px}.pu small{display:block;color:var(--mut,#6b7280)}.pu small svg{width:14px;height:14px;vertical-align:-2px}.pu>div{flex:1;min-width:0}
+.pu-ic{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--acc,#10285e) 10%,transparent);color:var(--acc,#10285e)}.pu-ic svg{width:19px;height:19px}.pu.off{background:#1f8f45;color:#fff}.pu.off small{color:rgba(255,255,255,.9)}.pu.off .pu-ic{background:#fff;color:#1f8f45}.pu.off .btn{background:#fff!important;color:#1f8f45!important}
+.pu.on{background:#e5f7ed;color:#0f5c33}.pu.on small{color:#2f7a52}.pu.on .pu-ic{background:#1f8f45;color:#fff}.pu.on .lk{color:#0f5c33}.pu-a{display:flex;gap:10px;align-items:center;flex:none}
+@media (max-width:600px){.pu{flex-wrap:wrap}.pu-a{flex:1 1 100%;justify-content:flex-end}}
 .mbox-open{display:inline-flex;align-items:center;gap:8px;border:0;background:var(--card,#fff);border-radius:99px;padding:9px 14px;margin:0 0 12px;font-weight:600;font-size:13.5px;font-family:inherit;color:inherit;cursor:pointer}.mbox-open svg{width:17px;height:17px}
 .mbox{background:var(--card,#fff);border-radius:16px;padding:14px 16px;margin:0 0 14px;font-size:14px;line-height:1.5}.mbox-h{display:flex;justify-content:space-between;align-items:center}.mbox-h b{font-size:15px}.mbox p{margin:6px 0}
 .mbox-a{display:flex;gap:8px;align-items:center;margin:10px 0}.mbox-a code{flex:1;min-width:0;overflow-wrap:anywhere;background:var(--bg,#f3f1ec);border-radius:10px;padding:9px 11px;font-size:13px}.mbox ol{margin:6px 0;padding-left:20px}.mbox-n{color:var(--mut,#6b7280);font-size:13px}
@@ -1868,7 +1880,7 @@ async function loadSide(){
   await loadBoost();
   rcCounts();
   MSGS=await q(sb.from('contact_messages').select('*').eq('client_slug',CL_SLUG).order('created_at',{ascending:false}).limit(300),'messages');
-  dmLoad();
+  dmLoad(); pushInit();
   render();
   loadStats(7);
 }
@@ -2121,7 +2133,7 @@ const tableNames=r=>{ const ts=liveTables(r); if(!ts.length) return '<b class="w
 function staffHome(){
   const t=(href,ico,l,sub,ext)=>`<a class="tile" href="${href}"${ext?' target="_blank" rel="noopener"':''}><span class="ico">${I(ico)}</span><div><b>${l}</b>${sub?`<small>${sub}</small>`:''}</div></a>`;
   const who=esc((SESSION&&SESSION.user&&SESSION.user.email)||'');
-  return ph('Espace équipe',who,'')+nameNudge()+`<div class="c sthome"><div class="set"><h4>Votre espace</h4><div class="tiles">
+  return ph('Espace équipe',who,'')+nameNudge()+pushCard()+`<div class="c sthome"><div class="set"><h4>Votre espace</h4><div class="tiles">
     ${STAFF.includes('resa')?t('#/resa','resa','Réservations','Liste du jour, arrivées'):''}
     ${STAFF.some(a=>STUDIO_AREAS.includes(a))?t(SITE_URL+'studio/','stats','Studio','Calendrier, campagnes, t-shirts'):''}
     ${t(SITE_URL,'share','Site','Voir le site',1)}
@@ -2191,7 +2203,7 @@ function dash(){
     <div class="msec">Autres</div><div class="mlist">${[['stats','vue','Statistiques','Visites du site · QR table · offres','#0E8A8A'],['equipe','users','Équipe','Comptes admin et staff · accès','#3A5A8C'],['secu','sauv','Sécurité','Sauvegardes · Historique','#6B7080'],['compte','compte','Mon compte','Mot de passe · Se déconnecter','#1E5AA8']].map(mrow).join('')}</div>
     <div class="msec">Thème</div><div class="mlist"><div class="mli"><span class="mic" style="color:#6E56CF">${I('lune')}</span><span class="mtx"><b>Apparence</b></span><label class="msel">${{clair:'Clair',sombre:'Sombre',systeme:'Système'}[am]}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg><select data-act="appSel" aria-label="Apparence">${[['systeme','Système'],['clair','Clair'],['sombre','Sombre']].map(([k,l])=>`<option value="${k}"${am===k?' selected':''}>${l}</option>`).join('')}</select></label></div></div>
   </section>`;
-  return `${header()}${nameNudge()}${msgDash()}<div class="L">${resa}${carte}${can('formules')?menus:''}${lockOf('comm','')?'':comm}${sets}${visitsCard()}${mhome}</div>`;
+  return `${header()}${nameNudge()}${pushCard()}${msgDash()}<div class="L">${resa}${carte}${can('formules')?menus:''}${lockOf('comm','')?'':comm}${sets}${visitsCard()}${mhome}</div>`;
 }
 const setBlock=(c,h,ts)=>`<div class="set ${c}"><h4>${h}</h4><div class="tiles">${ts.map(([k,l,p])=>`<a class="tile" href="#/${p}"><span class="ico">${I(k)}</span><div><b>${l}</b></div></a>`).join('')}</div></div>`;
 function appSeg(){ const m=applyAppearance(); return `<div class="seg">${[['clair','Clair','jour'],['sombre','Sombre','lune'],['systeme','Système','ecran']].map(([k,l,ic])=>`<button type="button" data-act="appearance" data-v="${k}" class="${m===k?'on':''}">${I(ic)}${l}</button>`).join('')}</div>`; }
@@ -3016,6 +3028,61 @@ document.addEventListener('input',e=>{ const t=e.target; if(t&&t.id==='dmTxt'){ 
 const dmHead=()=>({'Authorization':'Bearer '+(SESSION&&SESSION.access_token||''),'Content-Type':'application/json'});
 async function dmLoad(){ try{ const r=await fetch(NOTIFY_URL+'/demande/log',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG})}); const j=await r.json(); if(j&&j.ok){ EVTS=j.events||[]; INBOX=j.inbox||''; if(PG==='messages'||PG==='dash') render(); } }catch(e){} }
 let INBOX='';
+// ══ Notifications sur ce téléphone (Web Push, 11/12/2026) : réservations, messages du site, emails reçus, réponses des clients ══
+// Chacun les active sur son propre appareil. Sur iPhone, Apple exige que l'admin soit ajouté à l'écran d'accueil.
+let PUSH='', PUSH_REG=null;
+const isIOS=()=>/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+async function pushInit(){
+  try{
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){ PUSH=isIOS()&&!isStandalone()?'ios':''; return; }
+    PUSH_REG=await navigator.serviceWorker.register(new URL('sw.js',location.href).href);
+    const sub=await PUSH_REG.pushManager.getSubscription();
+    PUSH=sub?'on':Notification.permission==='denied'?'denied':'off';
+    if(sub) fetch(NOTIFY_URL+'/push/sub',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,sub:sub.toJSON(),app:location.origin+location.pathname})}).catch(()=>{});
+  }catch(e){ PUSH=''; }
+  if(PG==='dash'||PG==='messages') render();
+  puSheet();
+}
+// Bandeau bien visible à chaque ouverture sur téléphone, tant que les notifications ne sont pas activées (Will, 11/12/2026).
+// « Plus tard » le cache jusqu'à la prochaine ouverture de l'app.
+function puSheet(show){
+  let el=document.getElementById('puSheet');
+  if(show===false||PUSH==='on'||!(PUSH==='off'||PUSH==='ios')||!isMob()){ if(el) el.remove(); return; }
+  try{ if(sessionStorage.getItem('pu-later')) return; }catch(e){}
+  if(!el){ el=document.createElement('div'); el.id='puSheet'; document.body.appendChild(el); }
+  const ios=PUSH==='ios';
+  el.innerHTML=`<div class="pus-bg" data-act="puLater"></div><div class="pus" role="dialog" aria-label="Notifications"><span class="pus-ic">${mli('bell')}</span>
+    <b>Ne ratez plus une réservation ni un message</b>
+    <p>Activez les notifications sur ce téléphone : chaque réservation, message du site, email reçu et réponse d’un client arrive ici, tout de suite.</p>
+    ${ios?`<ol class="pus-st"><li>Touchez <span class="pus-k">${mli('share')} Partager</span> en bas de Safari</li><li>Choisissez <span class="pus-k">Sur l’écran d’accueil</span></li><li>Ouvrez l’admin depuis la nouvelle icône, puis touchez « Activer »</li></ol><button type="button" class="btn pus-go" data-act="puLater">J’ai compris</button>`
+      :`<button type="button" class="btn pus-go" data-act="puOn">Activer les notifications</button>`}
+    <button type="button" class="lk pus-later" data-act="puLater">Plus tard</button></div>`; }
+function pushKey(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); const b=atob(s+'==='.slice((s.length+3)%4)); return Uint8Array.from(b,c=>c.charCodeAt(0)); }
+async function pushOn(){
+  try{
+    const perm=await Notification.requestPermission(); if(perm!=='granted'){ PUSH=perm==='denied'?'denied':'off'; render(); toast('Notifications non autorisées'); return; }
+    const k=await (await fetch(NOTIFY_URL+'/push/key')).json(); if(!k.ok) throw new Error(k.error||'clé');
+    const sub=await PUSH_REG.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey(k.key)});
+    const r=await (await fetch(NOTIFY_URL+'/push/sub',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,sub:sub.toJSON(),app:location.origin+location.pathname})})).json();
+    if(!r.ok) throw new Error(r.error||'abonnement');
+    PUSH='on'; render(); toast('Notifications activées sur ce téléphone');
+    fetch(NOTIFY_URL+'/push/test',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,endpoint:sub.endpoint})}).catch(()=>{});
+  }catch(e){ toast('⚠ '+(e.message||e)); }
+}
+async function pushOff(){
+  try{ const sub=PUSH_REG&&await PUSH_REG.pushManager.getSubscription(); if(sub){ fetch(NOTIFY_URL+'/push/unsub',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,endpoint:sub.endpoint})}).catch(()=>{}); await sub.unsubscribe(); } }catch(e){}
+  PUSH='off'; render(); toast('Notifications désactivées sur ce téléphone');
+}
+async function pushTest(){ try{ const sub=await PUSH_REG.pushManager.getSubscription(); const r=await (await fetch(NOTIFY_URL+'/push/test',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,endpoint:sub.endpoint})})).json(); toast(r.ok?'Notification de test envoyée':'⚠ La notification n’est pas partie'); }catch(e){ toast('⚠ '+(e.message||e)); } }
+function pushCard(){
+  if(!PUSH) return '';
+  const b=`<span class="pu-ic">${mli('bell')}</span>`;
+  if(PUSH==='on') return `<div class="pu on">${b}<div><b>Notifications activées sur cet appareil</b><small>Réservations, messages du site, emails reçus et réponses des clients.</small></div><span class="pu-a"><button type="button" class="lk" data-act="puTest">Tester</button><button type="button" class="lk" data-act="puOff">Désactiver</button></span></div>`;
+  if(PUSH==='ios') return `<div class="pu off">${b}<div><b>Recevoir les notifications sur cet iPhone</b><small>Touchez Partager ${mli('share')} puis « Sur l’écran d’accueil ». Ouvrez ensuite l’admin depuis la nouvelle icône, et activez les notifications ici.</small></div></div>`;
+  if(PUSH==='denied') return `<div class="pu off">${b}<div><b>Notifications bloquées sur cet appareil</b><small>Autorisez-les dans les réglages du navigateur (ou de l’iPhone › Notifications), puis revenez ici.</small></div></div>`;
+  return `<div class="pu off">${b}<div><b>Ne ratez plus une réservation ni un message</b><small>Une notification sur ce téléphone à chaque réservation, message du site, email reçu ou réponse d’un client.</small></div><span class="pu-a"><button type="button" class="btn" data-act="puOn">Activer</button></span></div>`;
+}
 const dmEv=(kind,ref)=>EVTS.filter(e=>e.kind===kind&&String(e.ref)===String(ref));
 function dmState(m){ let st=m.status==='done'?'done':m.status==='new'?'new':'wait', by='', how='';
   dmEv('msg',m.id).forEach(e=>{ if(e.action==='read'||e.action==='take'){ if(st==='new') st='wait'; by=by||e.actor_name; } else if(e.action==='reply'){ st='done'; by=e.actor_name; how='reply'; } else if(e.action==='done'){ st='done'; by=e.actor_name; how='done'; } else if(e.action==='reopen'){ st='wait'; } else if(e.action==='client'){ st='new'; by=''; how=''; } });
@@ -3068,7 +3135,7 @@ function pageMessages(){ UI.msel=ARG||(isMob()?null:UI.msel); const sel=MSGS.fin
     <ol><li><b>Gmail</b> : Paramètres › Voir tous les paramètres › Transfert et POP/IMAP › Ajouter une adresse de transfert, collez l'adresse.</li><li>Gmail envoie un code de confirmation : il arrive ici, dans Messages. Recopiez-le dans Gmail.</li><li>Choisissez « Transférer une copie… et conserver la copie dans la boîte de réception ».</li></ol>
     <p class="mbox-n">Outlook : Paramètres › Courrier › Transfert. Autre messagerie : cherchez « transfert automatique ».</p></div>`
     :`<button type="button" class="mbox-open" data-act="msgBox">${mli('mail')}Recevoir aussi les emails du restaurant ici</button>`;
-  return head+ph('',`Messages et questions des clients. Toute l’équipe voit qui s’en occupe et ce qui a été répondu.`,'')+ib+
+  return head+ph('',`Messages et questions des clients. Toute l’équipe voit qui s’en occupe et ce qui a été répondu.`,'')+pushCard()+ib+
     `<section class="cx${isMob()?' mob':''}"><div class="cx-ls"><div class="cx-tabs">${tabs}</div><div class="cx-list">${list}</div></div>${isMob()?'':`<div class="cx-rt">${sel?msgDetail(sel):'<p class="msg-empty cx-pick">Choisissez une demande.</p>'}</div>`}</section>`; }
 async function msgAct(a,d){ const m=MSGS.find(x=>String(x.id)===String(d.id));
   if(a==='msgTab'){ UI.mtab=d.v; render(); return; }
@@ -3915,7 +3982,7 @@ function pageCompte(){ return mtop(STAFF?'Accueil':'Tableau de bord','dash')+ph(
 // Parcours : le plat → la photo → un modèle (story ou post) → le texte prêt à copier → Instagram s'ouvre (feuille de partage du téléphone).
 // Une photo prise ici est améliorée (lumière, couleurs, cadrage) puis compressée avant l'envoi : elle ne pèse que quelques centaines de Ko.
 const ML_MAX=3, ML_SLOTS=['main','g0','g1','g2'];
-const MLI={mail:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',srch:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h10"/>',vid:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',ig:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',wand:'<path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/>'};
+const MLI={bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/>',share:'<path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',srch:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h10"/>',vid:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',ig:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17 7h.01"/>',wand:'<path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/>'};
 const mli=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${MLI[k]||''}</svg>`;
 function mlS(){ return UI.ml||(UI.ml={q:'',cat:'',p:null,m:null,fmt:'story',tpl:'full',halo:true,lg:false,lgi:0,lgp:'haut',step:1,enh:true,cap:'',file:null,rep:null}); }
 // Logos : pas de logo par défaut (souvent déjà dans la photo). Si on l'active, on choisit lequel (4 au plus) et où il va.
@@ -4896,6 +4963,10 @@ document.addEventListener('click',async e=>{
   if(a==='vlJump'){ e.preventDefault(); const el=document.getElementById('vl-'+d.i); if(el) window.scrollTo({top:el.getBoundingClientRect().top+scrollY-118,behavior:'smooth'}); return; }
   if(a==='topMenu'){ if(e.target.closest('.tbm-c a')){ UI.tbm=''; return; } e.preventDefault(); UI.tbm=(d.v&&UI.tbm!==d.v)?d.v:''; render(); return; }
   if(/^tb[A-Z]/.test(a)){ e.preventDefault(); return tbAct(a,d); }
+  if(a==='puLater'){ e.preventDefault(); try{ sessionStorage.setItem('pu-later','1'); }catch(x){} return puSheet(false); }
+  if(a==='puOn'){ e.preventDefault(); puSheet(false); return pushOn(); }
+  if(a==='puOff'){ e.preventDefault(); return pushOff(); }
+  if(a==='puTest'){ e.preventDefault(); return pushTest(); }
   if(/^msg[A-Z]/.test(a)){ e.preventDefault(); return msgAct(a,d); }
   if(/^rc[A-Z]/.test(a)){ e.preventDefault(); return rcAct(a,d); }
   if(a==='calPickNo'){ e.preventDefault(); UI.calPick=null; go('comm/calendrier'); return; }
