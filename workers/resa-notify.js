@@ -36,7 +36,7 @@ export default {
       try { return json({ ok: true, key: (await vapid(env)).pub }, 200, cors); }
       catch (e) { return json({ ok: false, error: String(e && e.message || e) }, 500, cors); }
     }
-    if (req.method === 'POST' && ['/push/sub', '/push/unsub', '/push/test'].includes(url.pathname)) {
+    if (req.method === 'POST' && ['/push/sub', '/push/unsub', '/push/test', '/push/seen'].includes(url.pathname)) {
       try {
         const b = await req.json().catch(() => ({}));
         const slug = String(b.slug || '');
@@ -45,6 +45,7 @@ export default {
         const s = b.sub || {}, ep = String(s.endpoint || b.endpoint || '');
         if (!/^https:\/\//.test(ep)) return json({ ok: false, error: 'abonnement invalide' }, 400, cors);
         if (url.pathname === '/push/unsub') { await sb(env, `push_subs?endpoint=eq.${enc(ep)}`, { method: 'DELETE' }); return json({ ok: true }, 200, cors); }
+        if (url.pathname === '/push/seen') { await sb(env, `push_subs?endpoint=eq.${enc(ep)}`, { method: 'PATCH', body: { unseen: 0 } }); return json({ ok: true }, 200, cors); }
         if (url.pathname === '/push/sub') {
           const k = s.keys || {};
           if (!k.p256dh || !k.auth) return json({ ok: false, error: 'abonnement invalide' }, 400, cors);
@@ -790,7 +791,7 @@ async function sendPush(env, sub, data) {
     const V = await vapid(env), aud = new URL(sub.endpoint).origin;
     const h = b64u(new TextEncoder().encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), c = b64u(new TextEncoder().encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://beltab.app' })));
     const sig = b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, V.key, new TextEncoder().encode(h + '.' + c)));
-    const payload = JSON.stringify({ title: data.title, body: String(data.body || '').slice(0, 180), url: (sub.app_url || '') + (data.hash || ''), tag: data.tag || '' });
+    const payload = JSON.stringify({ title: data.title, body: String(data.body || '').slice(0, 180), url: (sub.app_url || '') + (data.hash || ''), tag: data.tag || '', badge: data.badge || 0 });
     const r = await fetch(sub.endpoint, { method: 'POST', headers: { TTL: '86400', Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: `vapid t=${h}.${c}.${sig}, k=${V.pub}` }, body: await pushBody(sub, payload) });
     if (r.status === 404 || r.status === 410) { await sb(env, `push_subs?id=eq.${enc(sub.id)}`, { method: 'DELETE' }).catch(() => {}); return false; }
     if (!r.ok) { console.log('push', r.status, (await r.text()).slice(0, 200)); return false; }
@@ -802,7 +803,12 @@ async function pushFam(env, slug, data) {
   try {
     const subs = await sb(env, `push_subs?fam=eq.${enc(familyOf(slug)[0])}&select=*`) || [];
     const test = /-test$/.test(slug);
-    await Promise.allSettled(subs.filter(s => !test || /-test$/.test(s.client_slug)).map(s => sendPush(env, s, data)));
+    // Pastille sur l'icône : +1 nouveauté pour chaque appareil, remise à zéro quand l'admin est ouvert (/push/seen).
+    await Promise.allSettled(subs.filter(s => !test || /-test$/.test(s.client_slug)).map(async s => {
+      const n = (s.unseen || 0) + 1;
+      await sb(env, `push_subs?id=eq.${enc(s.id)}`, { method: 'PATCH', body: { unseen: n } }).catch(() => {});
+      return sendPush(env, s, { ...data, badge: n });
+    }));
   } catch (e) { console.log('pushFam', e && e.message); }
 }
 // « +33 6 12 34 56 78 » / « 06 12… » → « 33612345678 » (format Brevo). '' si absent.
