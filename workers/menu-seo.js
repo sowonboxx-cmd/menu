@@ -57,10 +57,13 @@ async function route(request, url, env, ctx, isPreview) {
 
   // QR codes du Studio : /qr/<campagne>/<support>-<lieu>-<numéro> → scan compté, puis destination avec ?src=<CODE>.
   if (path.startsWith('/qr/')) return qrRedirect(request, url, env);
+  // Audit SEO/GEO du 12/12/2026 : photos des plats (HTML, schema.org, sitemap images). Testé d'abord sur la
+  // recette ; en ligne quand SEO_V2 = "1" dans le fichier wrangler du site.
+  env = Object.assign({}, env, { V2: isPreview || String(env.SEO_V2 || '') === '1' });
   if (path === '/robots.txt') return text(robotsTxt(url, env, isPreview));
   if (path === '/sitemap.xml') {
     const row = await loadRow(env, ctx);
-    return new Response(sitemapXml(origin(url, env), row), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+    return new Response(sitemapXml(origin(url, env), row, env), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=300' } });
   }
   if (path === '/llms.txt') {
     const row = await loadRow(env, ctx);
@@ -74,7 +77,7 @@ async function route(request, url, env, ctx, isPreview) {
   if ((path === '/' || path === '/index.html') && res.ok && type.includes('text/html')) {
     const row = await loadRow(env, ctx);
     if (!row) return res;
-    return enrichHomePage(res, withSeo(row.data, env), origin(url, env), isPreview);
+    return enrichHomePage(res, withSeo(row.data, env), origin(url, env), isPreview, env);
   }
   return res;
 }
@@ -160,7 +163,9 @@ function info(d) {
         dishes: (c.dishes || c.items || []).filter(x => !x.hidden).map(x => ({
           name: clean(fr(x.name)),
           desc: clean(fr(x.desc)),
-          price: dishPrice(x)
+          price: dishPrice(x),
+          // Photos officielles du plat (adresse publique fixe sur media.beltab.app) : la principale, puis la galerie.
+          photos: [x.img].concat(Array.isArray(x.gallery) ? x.gallery : []).map(u => clean(typeof u === 'object' && u ? u.url || u.src : u)).filter(u => /^https:\/\//.test(u)).filter((u, k, a) => a.indexOf(u) === k).slice(0, 4)
         })).filter(x => x.name)
       })).filter(g => g.dishes.length)
     })).filter(s => s.name && s.groups.length);
@@ -234,7 +239,7 @@ function texts(i) {
   return { title, desc, where, tagline };
 }
 
-function jsonLd(i, base) {
+function jsonLd(i, base, v2) {
   const ld = {
     '@context': 'https://schema.org',
     '@type': i.seo.schemaType || 'Restaurant',
@@ -244,6 +249,8 @@ function jsonLd(i, base) {
     description: i.about || texts(i).desc
   };
   if (i.image) ld.image = [abs(i.image, base)];
+  // Quelques photos officielles des plats en plus de la photo de partage : la source de référence pour les images.
+  if (v2) { const more = i.sections.flatMap(s => s.groups.flatMap(g => g.dishes.map(x => x.photos && x.photos[0]))).filter(Boolean).slice(0, 8); if (more.length) ld.image = (ld.image || []).concat(more); }
   if (i.logo) ld.logo = i.logo;
   if (i.phoneIntl) ld.telephone = i.phoneIntl;
   if (i.street || i.city) ld.address = { '@type': 'PostalAddress', streetAddress: i.street, postalCode: i.zip, addressLocality: i.city, addressCountry: 'FR' };
@@ -268,6 +275,7 @@ function jsonLd(i, base) {
         hasMenuItem: s.groups.flatMap(g => g.dishes.map(x => {
           const item = { '@type': 'MenuItem', name: x.name };
           if (x.desc) item.description = x.desc;
+          if (v2 && x.photos && x.photos.length) item.image = x.photos.map((u, k) => ({ '@type': 'ImageObject', contentUrl: u, url: u, name: x.name, caption: `${x.name} — ${i.name}${k ? ` (photo ${k + 1})` : ''}` }));
           if (x.price.offers.length) {
             const offers = x.price.offers.map(o => Object.assign({ '@type': 'Offer', price: schemaPrice(o.price), priceCurrency: 'EUR' }, o.label ? { name: o.label } : {}));
             item.offers = offers.length === 1 ? offers[0] : offers;
@@ -283,7 +291,7 @@ function jsonLd(i, base) {
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const abs = (u, base) => /^\//.test(u) ? base + u : u;
-function headHtml(i, base, isPreview) {
+function headHtml(i, base, isPreview, v2) {
   const t = texts(i);
   const im = i.image ? abs(i.image, base) : '';
   const size = i.seo.imageWidth ? `<meta property="og:image:width" content="${esc(i.seo.imageWidth)}">\n<meta property="og:image:height" content="${esc(i.seo.imageHeight || '')}">\n` : '';
@@ -303,19 +311,19 @@ ${img}<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(t.title)}">
 <meta name="twitter:description" content="${esc(t.desc)}">
 ${icon}<link rel="alternate" type="text/plain" href="${esc(base)}/llms.txt" title="Résumé pour les IA">
-<script type="application/ld+json">${JSON.stringify(jsonLd(i, base)).replace(/</g, '\\u003c')}</script>
+<script type="application/ld+json">${JSON.stringify(jsonLd(i, base, v2)).replace(/</g, '\\u003c')}</script>
 `;
 }
 
 // Bloc texte pour les robots qui ne lancent pas le JavaScript. Il est retiré immédiatement par
 // le script qui le suit : un visiteur ne le voit jamais, Google (qui lance le JavaScript) voit la
 // carte normale du site — le même contenu, donc aucune « page cachée ».
-function bodyHtml(i, base) {
+function bodyHtml(i, base, v2) {
   const t = texts(i);
   const hrs = i.hours.map(h => `<li>${esc(h.day)} : ${esc(hoursLine(h))}</li>`).join('');
   const menu = i.sections.map(s => `
 <section><h2>${esc(s.name)}</h2>${s.groups.map(g => `
-${g.name ? `<h3>${esc(g.name)}</h3>` : ''}<ul>${g.dishes.map(x => `<li><strong>${esc(x.name)}</strong>${x.price.text ? ` — ${esc(x.price.text)}` : ''}${x.desc ? `<br>${esc(x.desc)}` : ''}</li>`).join('')}</ul>`).join('')}
+${g.name ? `<h3>${esc(g.name)}</h3>` : ''}<ul>${g.dishes.map(x => `<li><strong>${esc(x.name)}</strong>${x.price.text ? ` — ${esc(x.price.text)}` : ''}${x.desc ? `<br>${esc(x.desc)}` : ''}${v2 && x.photos && x.photos.length ? `<br>${x.photos.slice(0, 2).map(u => `<img src="${esc(u)}" alt="${esc(x.name)} chez ${esc(i.name)}${t.where ? ', ' + esc(t.where) : ''}" loading="lazy" decoding="async" style="width:160px;height:auto;margin:6px 6px 0 0">`).join('')}` : ''}</li>`).join('')}</ul>`).join('')}
 </section>`).join('');
   return `<div id="kuistoSeo" style="max-width:760px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;line-height:1.5">
 <header><h1>${esc(i.name)}${t.where ? ` — ${esc(t.tagline || 'Restaurant')}` : ''}</h1>
@@ -330,14 +338,15 @@ ${i.reserveUrl ? `<li><a href="${esc(i.reserveUrl)}">Réserver une table en lign
 </div><script>(function(){var e=document.getElementById('kuistoSeo');if(e)e.remove();})();</script>`;
 }
 
-function enrichHomePage(res, data, base, isPreview) {
+function enrichHomePage(res, data, base, isPreview, env) {
+  const v2 = !!(env && env.V2);
   const i = info(data);
   const t = texts(i);
   return new HTMLRewriter()
     .on('html', { element(el) { el.setAttribute('data-seo', '1'); } })
     .on('head > title', { element(el) { el.setInnerContent(t.title); } })
-    .on('head', { element(el) { el.append(headHtml(i, base, isPreview), { html: true }); } })
-    .on('body', { element(el) { el.prepend(bodyHtml(i, base), { html: true }); } })
+    .on('head', { element(el) { el.append(headHtml(i, base, isPreview, v2), { html: true }); } })
+    .on('body', { element(el) { el.prepend(bodyHtml(i, base, v2), { html: true }); } })
     .transform(res);
 }
 
@@ -360,11 +369,20 @@ function robotsTxt(url, env, isPreview) {
   ].join('\n');
 }
 
-function sitemapXml(base, row) {
+function sitemapXml(base, row, env) {
   const lastmod = row && row.updated_at ? `<lastmod>${String(row.updated_at).slice(0, 10)}</lastmod>` : '';
+  // Sitemap images : les photos officielles des plats, rattachées à la page de la carte (recalculé à chaque publication).
+  let imgs = '';
+  if (env && env.V2 && row && row.data) {
+    const i = info(withSeo(row.data, env)), seen = new Set();
+    const list = [];
+    if (i.image) list.push(abs(i.image, base));
+    i.sections.forEach(s => s.groups.forEach(g => g.dishes.forEach(x => (x.photos || []).forEach(u => list.push(u)))));
+    imgs = list.filter(u => !seen.has(u) && seen.add(u)).slice(0, 1000).map(u => `\n    <image:image><image:loc>${esc(u)}</image:loc></image:image>`).join('');
+  }
   return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${PUBLIC_PAGES.map(p => `  <url><loc>${esc(base + p)}</loc>${p === '/' ? lastmod : ''}</url>`).join('\n')}
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${imgs ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : ''}>
+${PUBLIC_PAGES.map(p => `  <url><loc>${esc(base + p)}</loc>${p === '/' ? lastmod + imgs : ''}</url>`).join('\n')}
 </urlset>
 `;
 }
