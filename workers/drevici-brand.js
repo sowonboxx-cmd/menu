@@ -31,12 +31,19 @@ export default {
     if (B && url.hostname.startsWith('www.') && (B.hosts || []).includes(url.hostname.slice(4))) { url.hostname = url.hostname.slice(4); return Response.redirect(url.toString(), 301); }
     if (!B || !(B.hosts || []).includes(url.hostname)) return site.fetch(request, env, ctx);
 
+    // http:// → https:// (une seule adresse officielle, audit SEO 12/12/2026)
+    if (url.protocol === 'http:') { url.protocol = 'https:'; return Response.redirect(url.toString(), 301); }
     const origin = url.origin, path = url.pathname;
     // Adresses des sites tels qu'ils se voient eux-mêmes → adresses sous la marque
     const map = [[origin + '/accueil', origin + '/']];
     for (const [sec, hosts] of Object.entries(B.alias || {})) for (const h of hosts) map.push(['https://' + h, origin + '/' + sec]);
 
-    if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /\n${SECTIONS.map(s => `Sitemap: ${origin}/${s}/sitemap.xml`).join('\n')}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    // robots.txt de la marque : seul celui de la racine compte pour les robots. Espaces privés de chaque site exclus.
+    if (path === '/robots.txt') {
+      const priv = ['/admin', '/admin.html', '/gestion', '/studio', '/reservations', '/qrc', '/qrf', '/calendar', '/fidelite', '/sw.js', '/admin.webmanifest'];
+      const dis = SECTIONS.flatMap(s => priv.map(p => `Disallow: /${s}${p}`)).join('\n');
+      return new Response(`# Moteurs de recherche et assistants IA bienvenus.\nUser-agent: *\nAllow: /\n${dis}\n\n${SECTIONS.map(s => `Sitemap: ${origin}/${s}/sitemap.xml`).join('\n')}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    }
 
     const m = path.match(/^\/(paris|surzur)(\/.*)?$/);
     if (!m) {
