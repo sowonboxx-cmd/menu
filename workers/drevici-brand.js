@@ -58,6 +58,7 @@ async function pass(sec, subPath, prefix, request, env, ctx, B, origin, map, atR
   const host = (B.alias[sec] || [])[0] || url.host;
   const up = new URL(subPath + url.search, 'https://' + host);
   const req = new Request(up.toString(), request);
+  req.headers.set('x-beltab-brand', '1');   // le site sait que c'est la marque qui l'appelle : pas de renvoi vers l'adresse publique
   let res = target === 'self' ? await site.fetch(req, env, ctx) : await env[target].fetch(req);
 
   const h = new Headers(res.headers);

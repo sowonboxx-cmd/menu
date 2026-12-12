@@ -24,6 +24,7 @@
 
 const CACHE_SECONDS = 300;
 const PUBLIC_PAGES = ['/', '/book'];
+const PUBLIC_REDIRECT = ['/', '/index.html', '/menu', '/book', '/book.html', '/resa', '/resa.html', '/noel', '/noel.html', '/confidentialite', '/confidentialite.html'];
 const PRIVATE_PATHS = ['/studio', '/studio/', '/admin', '/admin.html', '/gestion', '/gestion.html', '/reservations', '/reservations.html', '/qrc', '/qrc.html', '/qrf', '/qrf.html', '/calendar', '/calendar.html', '/fidelite', '/fidelite.html'];
 const DAYS_FR = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const DAYS_SCHEMA = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -70,6 +71,21 @@ async function route(request, url, env, ctx, isPreview) {
     return text(row ? llmsTxt(withSeo(row.data, env), origin(url, env)) : '# Menu\n');
   }
 
+  // Une seule adresse officielle : si le site a un domaine public (PUBLIC_ORIGIN, ex. https://drevicioyster.com/paris),
+  // ses pages publiques sur l'adresse technique (xxx.beltab.app) y renvoient (301). L'admin, l'espace équipe, les QR,
+  // les images et fichiers restent servis ici. Les appels de la marque elle-même (en-tête x-beltab-brand) ne sont jamais renvoyés.
+  if (env.PUBLIC_ORIGIN && !request.headers.get('x-beltab-brand') && PUBLIC_REDIRECT.includes(path)) {
+    const to = String(env.PUBLIC_ORIGIN).replace(/\/+$/, '') + (path === '/index.html' ? '/' : path) + url.search;
+    return Response.redirect(to, 301);
+  }
+  // Adresse fixe de la carte : …/menu (même page, la carte s'ouvre directement, titre et canonical propres).
+  if (env.V2 && (path === '/menu' || path === '/menu/')) {
+    if (path === '/menu/') return Response.redirect(url.origin + '/menu' + url.search, 301);
+    const home = await env.ASSETS.fetch(new Request(new URL('/', url).toString(), request));
+    const row = await loadRow(env, ctx);
+    if (!row || !home.ok) return home;
+    return enrichHomePage(home, withSeo(row.data, env), origin(url, env), isPreview, env, 'menu');
+  }
   const res = await env.ASSETS.fetch(request);
   // Transition : un site pas encore republié n'a pas /book → on renvoie vers /resa (et inversement).
   if (res.status === 404 && (path === '/book' || path === '/book.html')) return Response.redirect(url.origin + '/resa' + url.search, 302);
@@ -267,7 +283,7 @@ function jsonLd(i, base, v2) {
     ld.hasMenu = {
       '@type': 'Menu',
       name: 'La carte',
-      url: `${base}/`,
+      url: v2 ? `${base}/menu` : `${base}/`,
       inLanguage: 'fr',
       hasMenuSection: i.sections.map(s => ({
         '@type': 'MenuSection',
@@ -291,8 +307,9 @@ function jsonLd(i, base, v2) {
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const abs = (u, base) => /^\//.test(u) ? base + u : u;
-function headHtml(i, base, isPreview, v2) {
-  const t = texts(i);
+function headHtml(i, base, isPreview, v2, tt) {
+  const t = tt || texts(i);
+  const here = esc(base) + (t.page || '/');
   const im = i.image ? abs(i.image, base) : '';
   const size = i.seo.imageWidth ? `<meta property="og:image:width" content="${esc(i.seo.imageWidth)}">\n<meta property="og:image:height" content="${esc(i.seo.imageHeight || '')}">\n` : '';
   const alt = i.seo.imageAlt ? `<meta property="og:image:alt" content="${esc(i.seo.imageAlt)}">\n` : '';
@@ -300,12 +317,12 @@ function headHtml(i, base, isPreview, v2) {
   const icon = i.icon ? `<link rel="icon" href="${esc(i.icon)}">\n<link rel="apple-touch-icon" href="${esc(i.icon)}">\n` : '';
   return `
 <meta name="description" content="${esc(t.desc)}">
-${isPreview ? '<meta name="robots" content="noindex, nofollow">\n' : ''}<link rel="canonical" href="${esc(base)}/">
+${isPreview ? '<meta name="robots" content="noindex, nofollow">\n' : ''}<link rel="canonical" href="${here}">
 <meta property="og:type" content="restaurant">
 <meta property="og:site_name" content="${esc(i.name)}">
 <meta property="og:title" content="${esc(t.title)}">
 <meta property="og:description" content="${esc(t.desc)}">
-<meta property="og:url" content="${esc(base)}/">
+<meta property="og:url" content="${here}">
 <meta property="og:locale" content="fr_FR">
 ${img}<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(t.title)}">
@@ -338,14 +355,16 @@ ${i.reserveUrl ? `<li><a href="${esc(i.reserveUrl)}">Réserver une table en lign
 </div><script>(function(){var e=document.getElementById('kuistoSeo');if(e)e.remove();})();</script>`;
 }
 
-function enrichHomePage(res, data, base, isPreview, env) {
+function enrichHomePage(res, data, base, isPreview, env, page) {
   const v2 = !!(env && env.V2);
   const i = info(data);
-  const t = texts(i);
+  const t = Object.assign({}, texts(i));
+  // Page « …/menu » : son propre titre et sa propre adresse officielle.
+  if (page === 'menu') { t.title = `La carte · ${i.name}${t.where ? ' · ' + t.where : ''}`; t.page = '/menu'; }
   return new HTMLRewriter()
     .on('html', { element(el) { el.setAttribute('data-seo', '1'); } })
     .on('head > title', { element(el) { el.setInnerContent(t.title); } })
-    .on('head', { element(el) { el.append(headHtml(i, base, isPreview, v2), { html: true }); } })
+    .on('head', { element(el) { el.append(headHtml(i, base, isPreview, v2, t), { html: true }); } })
     .on('body', { element(el) { el.prepend(bodyHtml(i, base, v2), { html: true }); } })
     .transform(res);
 }
@@ -382,7 +401,7 @@ function sitemapXml(base, row, env) {
   }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${imgs ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : ''}>
-${PUBLIC_PAGES.map(p => `  <url><loc>${esc(base + p)}</loc>${p === '/' ? lastmod + imgs : ''}</url>`).join('\n')}
+${(env && env.V2 ? ['/', '/menu', '/book'] : PUBLIC_PAGES).map(p => `  <url><loc>${esc(base + p)}</loc>${p === '/' ? lastmod : p === '/menu' ? lastmod + imgs : ''}</url>`).join('\n')}
 </urlset>
 `;
 }
