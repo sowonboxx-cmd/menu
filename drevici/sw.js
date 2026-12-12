@@ -6,6 +6,8 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data && e.data.text() }; }
   const icon = new URL('icon-512.png', self.registration.scope).href;
+  // Pastille sur l'icône de l'app : nombre de nouveautés depuis la dernière ouverture de l'admin.
+  if (d.badge && self.navigator && 'setAppBadge' in self.navigator) self.navigator.setAppBadge(d.badge).catch(() => {});
   e.waitUntil(self.registration.showNotification(d.title || 'Nouveau', {
     body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, icon, badge: icon,
     data: { url: d.url || new URL('admin', self.registration.scope).href }

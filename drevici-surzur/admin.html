@@ -3040,6 +3040,7 @@ async function pushInit(){
     const sub=await PUSH_REG.pushManager.getSubscription();
     PUSH=sub?'on':Notification.permission==='denied'?'denied':'off';
     if(sub) fetch(NOTIFY_URL+'/push/sub',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,sub:sub.toJSON(),app:location.origin+location.pathname})}).catch(()=>{});
+    pushSeen();
   }catch(e){ PUSH=''; }
   if(PG==='dash'||PG==='messages') render();
   puSheet();
@@ -3058,6 +3059,12 @@ function puSheet(show){
     ${ios?`<ol class="pus-st"><li>Touchez <span class="pus-k">${mli('share')} Partager</span> en bas de Safari</li><li>Choisissez <span class="pus-k">Sur l’écran d’accueil</span></li><li>Ouvrez l’admin depuis la nouvelle icône, puis touchez « Activer »</li></ol><button type="button" class="btn pus-go" data-act="puLater">J’ai compris</button>`
       :`<button type="button" class="btn pus-go" data-act="puOn">Activer les notifications</button>`}
     <button type="button" class="lk pus-later" data-act="puLater">Plus tard</button></div>`; }
+// L'admin est ouvert : la pastille de l'icône repart de zéro (sur cet appareil).
+async function pushSeen(){
+  try{ if('clearAppBadge' in navigator) navigator.clearAppBadge().catch(()=>{}); }catch(e){}
+  try{ const sub=PUSH_REG&&await PUSH_REG.pushManager.getSubscription(); if(sub) fetch(NOTIFY_URL+'/push/seen',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,endpoint:sub.endpoint})}).catch(()=>{}); }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&PUSH==='on') pushSeen(); });
 function pushKey(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); const b=atob(s+'==='.slice((s.length+3)%4)); return Uint8Array.from(b,c=>c.charCodeAt(0)); }
 async function pushOn(){
   try{
