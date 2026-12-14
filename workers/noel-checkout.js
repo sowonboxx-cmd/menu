@@ -163,7 +163,19 @@ async function checkout(req, env, cors) {
   f.set('payment_intent_data[description]', `${S.label} · Noël · ${id}`);
   f.set('custom_text[submit][message]', `Retrait le ${pick.day} décembre, ${pick.slot.replace(' – ', ' à ')}, ${S.place}.`);
 
-  const sess = await stripe(env, 'checkout/sessions', f);
+  // Moyens de paiement : carte (Apple Pay et Google Pay passent par la carte), Link et PayPal. Rien d'autre (pas de Klarna, Amazon Pay…).
+  // Variable PAY_METHODS pour changer la liste ; si PayPal n'est pas encore activé dans Stripe, on retombe sur carte + Link.
+  const methods = String(env.PAY_METHODS || 'card,link,paypal').split(',').map(x => x.trim()).filter(Boolean);
+  const setMethods = list => { [...f.keys()].filter(k => k.startsWith('payment_method_types')).forEach(k => f.delete(k)); list.forEach((m, i) => f.set(`payment_method_types[${i}]`, m)); };
+  setMethods(methods);
+  let sess;
+  try { sess = await stripe(env, 'checkout/sessions', f); }
+  catch (e) {
+    if (!/payment_method_types|payment method type/i.test(String(e.message))) throw e;
+    console.warn('Moyen de paiement refusé par Stripe, repli sur carte + Link :', e.message);
+    setMethods(methods.filter(m => m === 'card' || m === 'link'));
+    sess = await stripe(env, 'checkout/sessions', f);
+  }
   await sb(env, 'noel_orders', { method: 'POST', prefer: 'return=minimal', body: {
     id, site, client_slug: S.slug, status: 'pending', lines: lines.map(({ cents, ...l }) => ({ ...l, cents })),
     subtotal_cents: subtotal, discount_cents: discount, total_cents: subtotal - discount, promo: pct ? code : null, gift,
