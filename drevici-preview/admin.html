@@ -3084,9 +3084,10 @@ async function pushOff(){
   PUSH='off'; render(); toast('Notifications désactivées sur ce téléphone');
 }
 async function pushTest(){ try{ const sub=await PUSH_REG.pushManager.getSubscription(); const r=await (await fetch(NOTIFY_URL+'/push/test',{method:'POST',headers:dmHead(),body:JSON.stringify({slug:CL_SLUG,endpoint:sub.endpoint})})).json(); toast(r.ok?'Notification de test envoyée':'⚠ La notification n’est pas partie'); }catch(e){ toast('⚠ '+(e.message||e)); } }
-function pushCard(){
+function pushCard(full){
   if(!PUSH) return '';
   const b=`<span class="pu-ic">${mli('bell')}</span>`;
+  if(PUSH==='on'&&!full) return '';
   if(PUSH==='on') return `<div class="pu on">${b}<div><b>Notifications activées sur cet appareil</b><small>Réservations, messages du site, emails reçus et réponses des clients.</small></div><span class="pu-a"><button type="button" class="lk" data-act="puTest">Tester</button><button type="button" class="lk" data-act="puOff">Désactiver</button></span></div>`;
   if(PUSH==='ios') return `<div class="pu off">${b}<div><b>Recevoir les notifications sur cet iPhone</b><small>Touchez Partager ${mli('share')} puis « Sur l’écran d’accueil ». Ouvrez ensuite l’admin depuis la nouvelle icône, et activez les notifications ici.</small></div></div>`;
   if(PUSH==='denied') return `<div class="pu off">${b}<div><b>Notifications bloquées sur cet appareil</b><small>Autorisez-les dans les réglages du navigateur (ou de l’iPhone › Notifications), puis revenez ici.</small></div></div>`;
@@ -3144,7 +3145,7 @@ function pageMessages(){ UI.msel=ARG||(isMob()?null:UI.msel); const sel=MSGS.fin
     <ol><li><b>Gmail</b> : Paramètres › Voir tous les paramètres › Transfert et POP/IMAP › Ajouter une adresse de transfert, collez l'adresse.</li><li>Gmail envoie un code de confirmation : il arrive ici, dans Messages. Recopiez-le dans Gmail.</li><li>Choisissez « Transférer une copie… et conserver la copie dans la boîte de réception ».</li></ol>
     <p class="mbox-n">Outlook : Paramètres › Courrier › Transfert. Autre messagerie : cherchez « transfert automatique ».</p></div>`
     :`<button type="button" class="mbox-open" data-act="msgBox">${mli('mail')}Recevoir aussi les emails du restaurant ici</button>`;
-  return head+ph('',`Messages et questions des clients. Toute l’équipe voit qui s’en occupe et ce qui a été répondu.`,'')+pushCard()+ib+
+  return head+ph('',`Messages et questions des clients. Toute l’équipe voit qui s’en occupe et ce qui a été répondu.`,'')+pushCard(true)+ib+
     `<section class="cx${isMob()?' mob':''}"><div class="cx-ls"><div class="cx-tabs">${tabs}</div><div class="cx-list">${list}</div></div>${isMob()?'':`<div class="cx-rt">${sel?msgDetail(sel):'<p class="msg-empty cx-pick">Choisissez une demande.</p>'}</div>`}</section>`; }
 async function msgAct(a,d){ const m=MSGS.find(x=>String(x.id)===String(d.id));
   if(a==='msgTab'){ UI.mtab=d.v; render(); return; }
