@@ -1,0 +1,283 @@
+// Paiement des commandes de Noël Drevici (Paris : plateaux, Surzur : huîtres fermées) via Stripe Checkout.
+// Servi sur paiement.beltab.app. Voir wrangler.noel-checkout.jsonc et le guide claude/stripe-noel.md.
+//
+//  POST /checkout   { site, lines:[{ref,qty}], promo, pick:{day,slot,name,tel,mail}, path }
+//                   → recalcule TOUS les prix ici (jamais ceux envoyés par la page), enregistre la commande
+//                     « en attente » dans Supabase, crée la session Stripe et renvoie { url }.
+//  POST /webhook    Stripe → vérifie la signature, passe la commande en « payée », envoie les emails (Brevo).
+//  GET  /order?session_id=cs_…  → état de la commande pour l'écran de confirmation.
+//
+// Secrets Cloudflare (jamais dans le code) : STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, SUPABASE_SERVICE_KEY, BREVO_API_KEY
+
+// ════════════════ Catalogue (doit rester identique aux pages noel.html / noel-surzur.html) ════════════════
+const ITEMS = { // Paris, plateau composé : prix par portion
+  huitres:   { price: 14, full: n => `${n * 6} huîtres n°3` },
+  gambas:    { price: 12, full: n => `${n * 6} gambas` },
+  crevettes: { price: 10, full: n => `${n * 200} g de crevettes` },
+  langou:    { price: 18, full: n => `${n * 4} langoustines` },
+  tourteau:  { price: 22, full: n => n > 1 ? `${n} tourteaux` : '1 tourteau' },
+  homard:    { price: 29, full: n => n > 1 ? `${n} homards` : '1 homard' },
+  bulots:    { price: 9,  full: n => `${n * 200} g de bulots` },
+};
+const ORDER = ['huitres', 'gambas', 'crevettes', 'langou', 'tourteau', 'homard', 'bulots'];
+const SAUCES = { mayo: 'mayonnaise maison', echalote: "vinaigre à l'échalote", algue: 'mayonnalgue' };
+const PLATEAUX = {
+  escale:    { name: 'Plateau Écume',     price: 49, c: { huitres: 2, gambas: 1, bulots: 1 } },
+  large:     { name: 'Plateau Traversée', price: 69, c: { huitres: 3, gambas: 1, tourteau: 1, bulots: 1 } },
+  reveillon: { name: 'Plateau Réveillon', price: 89, c: { huitres: 2, langou: 2, homard: 1 } },
+};
+const EXTRAS = {
+  'ormeaux-de-lile-de-groix': ["Rillettes d'ormeaux de l'île de Groix", 16],
+  'homard-bleu': ['Rillettes de homard bleu', 16],
+  'saint-jacques-a-la-bretonne': ['Rillettes de Saint-Jacques à la bretonne', 11],
+  'truite-de-bretagne': ['Rillettes de truite de Bretagne', 9],
+  'maquereau-au-poivre-de-sichuan': ['Rillettes de maquereau au poivre de Sichuan', 9],
+  'sardines-au-piment-despelette': ["Rillettes de sardines au piment d'Espelette", 9],
+  'soleil': ["Tartare d'algues aux poivrons grillés", 9],
+  'nature': ["Tartare d'algues nature", 9],
+  'pomme-et-miel': ["Tartare d'algues pomme et miel", 9],
+  'caviar-de-nori': ['Caviar de nori', 9],
+};
+const CAL = { '2': 7, '3': 6, '4': 5 };            // Surzur : prix de la douzaine fermée selon le calibre
+const OFFRES = { a6: ['Demi-douzaine', 6], p12: ['Douzaine', 12] };
+const GIFT_AT = 100;                                  // Paris : six huîtres offertes dès 100 € (avant code promo)
+
+const SITES = {
+  paris:  { prefix: 'DRV', slug: 'drevici-paris',  label: 'Drevici Oyster Paris', place: 'au 8 rue Biot, Paris 17e',
+            days: ['24', '31'], slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
+  surzur: { prefix: 'DRS', slug: 'drevici-surzur', label: 'Drevici Oyster Surzur', place: 'à Pentes, Surzur',
+            days: ['24', '31'], slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
+};
+
+// Une ligne du panier → { name, desc, price (euros) } ou null si la référence est inconnue.
+function priceLine(site, ref) {
+  ref = String(ref || '');
+  if (ref.startsWith('x:')) {
+    const x = EXTRAS[ref.slice(2)];
+    return x ? { name: x[0], desc: 'Le pot', price: x[1] } : null;
+  }
+  if (site === 'surzur') {
+    const m = ref.match(/^(a6|p12)-([234])$/);
+    if (!m) return null;
+    const [nom, n] = OFFRES[m[1]];
+    return { name: `${nom} d'huîtres n°${m[2]}`, desc: `${n} huîtres n°${m[2]} fermées, à emporter`, price: CAL[m[2]] * n / 12 };
+  }
+  if (PLATEAUX[ref]) {
+    const p = PLATEAUX[ref];
+    return { name: p.name, desc: ORDER.filter(k => p.c[k]).map(k => ITEMS[k].full(p.c[k])).join(', '), price: p.price };
+  }
+  const m = ref.match(/^custom:([a-z0-9-]*)\|([a-z,]*)$/);
+  if (!m) return null;
+  const comp = {};
+  for (const part of m[1].split('-').filter(Boolean)) {
+    const pm = part.match(/^([a-z]+)(\d{1,2})$/);
+    if (!pm || !ITEMS[pm[1]] || comp[pm[1]]) return null;
+    comp[pm[1]] = +pm[2];
+  }
+  const sauces = m[2].split(',').filter(Boolean);
+  if (sauces.some(s => !SAUCES[s])) return null;
+  const price = ORDER.reduce((t, k) => t + (comp[k] || 0) * ITEMS[k].price, 0);
+  if (!price) return null;
+  return { name: 'Plateau composé', desc: ORDER.filter(k => comp[k]).map(k => ITEMS[k].full(comp[k])).join(', ') + (sauces.length ? ' · ' + sauces.map(s => SAUCES[s]).join(', ') : ''), price };
+}
+
+const promos = env => { try { return JSON.parse(env.PROMOS || '{}'); } catch { return {}; } };
+
+// ════════════════ Routes ════════════════
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), cors = corsHeaders(req, env);
+    if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+    try {
+      if (url.pathname === '/webhook' && req.method === 'POST') return await webhook(req, env);
+      if (url.pathname === '/checkout' && req.method === 'POST') return await checkout(req, env, cors);
+      if (url.pathname === '/order' && req.method === 'GET') return await order(url, env, cors);
+      if (url.pathname === '/promo' && req.method === 'GET') {
+        const c = String(url.searchParams.get('code') || '').trim().toUpperCase(), p = promos(env)[c];
+        return json(p ? { ok: true, code: c, pct: p } : { ok: false }, 200, cors);
+      }
+      return json({ ok: true, service: 'noel-checkout', mode: String(env.STRIPE_SECRET_KEY || '').startsWith('sk_live') ? 'live' : 'test' }, 200, cors);
+    } catch (e) {
+      console.error(e);
+      return json({ error: 'Erreur serveur, réessayez dans un instant.' }, 500, cors);
+    }
+  },
+};
+
+async function checkout(req, env, cors) {
+  const origin = req.headers.get('origin') || '';
+  if (!originOk(origin, env)) return json({ error: 'Origine refusée' }, 403, cors);
+  if (!env.STRIPE_SECRET_KEY) return json({ error: 'Paiement pas encore branché' }, 503, cors);
+  const b = await req.json().catch(() => null);
+  if (!b) return json({ error: 'Requête invalide' }, 400, cors);
+  const site = SITES[b.site] ? b.site : null;
+  if (!site) return json({ error: 'Site inconnu' }, 400, cors);
+  const S = SITES[site], pick = b.pick || {};
+
+  // Panier recalculé ici
+  const lines = [];
+  for (const l of (Array.isArray(b.lines) ? b.lines : []).slice(0, 40)) {
+    const qty = Math.floor(+l.qty);
+    if (!(qty >= 1 && qty <= 50)) return json({ error: 'Quantité invalide' }, 400, cors);
+    const p = priceLine(site, l.ref);
+    if (!p) return json({ error: 'Article inconnu, rechargez la page' }, 400, cors);
+    lines.push({ ref: String(l.ref), qty, ...p, cents: Math.round(p.price * 100) });
+  }
+  if (!lines.length) return json({ error: 'La bourriche est vide' }, 400, cors);
+
+  // Retrait
+  const name = String(pick.name || '').trim().slice(0, 80), tel = String(pick.tel || '').trim().slice(0, 30);
+  const mail = String(pick.mail || '').trim().slice(0, 120);
+  if (!S.days.includes(String(pick.day)) || !S.slots.includes(pick.slot)) return json({ error: 'Choisissez un jour et un créneau' }, 400, cors);
+  if (name.length < 2 || tel.replace(/\D/g, '').length < 9) return json({ error: 'Nom et téléphone obligatoires' }, 400, cors);
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return json({ error: 'Email invalide' }, 400, cors);
+
+  const subtotal = lines.reduce((t, l) => t + l.cents * l.qty, 0);
+  const code = String(b.promo || '').trim().toUpperCase(), pct = promos(env)[code] || 0;
+  const discount = pct ? Math.round(subtotal * pct / 100) : 0;
+  const gift = site === 'paris' && subtotal >= GIFT_AT * 100;
+  const id = `${S.prefix}-${pick.day}12-${rand(4)}`;
+
+  // Chemin de retour sur la page (même origine que l'appel)
+  const path = /^\/[a-z0-9/_-]{0,80}$/i.test(b.path || '') ? b.path : '/';
+  const back = origin + path;
+
+  const f = new URLSearchParams();
+  f.set('mode', 'payment');
+  f.set('locale', 'fr');
+  f.set('success_url', `${back}?paid={CHECKOUT_SESSION_ID}`);
+  f.set('cancel_url', `${back}?annule=1`);
+  f.set('client_reference_id', id);
+  f.set('expires_at', String(Math.floor(Date.now() / 1000) + 30 * 60));
+  if (mail) f.set('customer_email', mail);
+  lines.forEach((l, i) => {
+    f.set(`line_items[${i}][quantity]`, String(l.qty));
+    f.set(`line_items[${i}][price_data][currency]`, 'eur');
+    f.set(`line_items[${i}][price_data][unit_amount]`, String(l.cents));
+    f.set(`line_items[${i}][price_data][product_data][name]`, l.name);
+    if (l.desc) f.set(`line_items[${i}][price_data][product_data][description]`, l.desc.slice(0, 300));
+  });
+  if (pct) f.set('discounts[0][coupon]', await coupon(env, code, pct));
+  const md = { order: id, site, day: String(pick.day), slot: pick.slot, name, tel, promo: pct ? code : '', gift: gift ? '1' : '' };
+  for (const [k, v] of Object.entries(md)) { f.set(`metadata[${k}]`, v); f.set(`payment_intent_data[metadata][${k}]`, v); }
+  f.set('payment_intent_data[description]', `${S.label} · Noël · ${id}`);
+  f.set('custom_text[submit][message]', `Retrait le ${pick.day} décembre, ${pick.slot.replace(' – ', ' à ')}, ${S.place}.`);
+
+  const sess = await stripe(env, 'checkout/sessions', f);
+  await sb(env, 'noel_orders', { method: 'POST', prefer: 'return=minimal', body: {
+    id, site, client_slug: S.slug, status: 'pending', lines: lines.map(({ cents, ...l }) => ({ ...l, cents })),
+    subtotal_cents: subtotal, discount_cents: discount, total_cents: subtotal - discount, promo: pct ? code : null, gift,
+    pickup_day: String(pick.day), pickup_slot: pick.slot, name, tel, email: mail || null,
+    stripe_session: sess.id, livemode: !!sess.livemode,
+  } });
+  return json({ url: sess.url, id }, 200, cors);
+}
+
+async function order(url, env, cors) {
+  const s = String(url.searchParams.get('session_id') || '');
+  if (!/^cs_[A-Za-z0-9_]{10,200}$/.test(s)) return json({ error: 'Session invalide' }, 400, cors);
+  let [o] = await sb(env, `noel_orders?stripe_session=eq.${enc(s)}&select=id,site,status,lines,subtotal_cents,discount_cents,total_cents,promo,gift,pickup_day,pickup_slot,name`) || [];
+  if (!o) return json({ error: 'Commande introuvable' }, 404, cors);
+  // Le webhook peut arriver une seconde après le retour du client : on demande à Stripe directement.
+  if (o.status === 'pending' && env.STRIPE_SECRET_KEY) {
+    const sess = await stripe(env, 'checkout/sessions/' + s, null, 'GET');
+    if (sess.payment_status === 'paid') { await markPaid(env, sess); o.status = 'paid'; }
+  }
+  o.first = String(o.name || '').trim().split(/\s+/)[0]; delete o.name;
+  return json(o, 200, cors);
+}
+
+async function webhook(req, env) {
+  const raw = await req.text();
+  if (!await verifySig(raw, req.headers.get('stripe-signature') || '', env.STRIPE_WEBHOOK_SECRET)) return new Response('signature', { status: 400 });
+  const ev = JSON.parse(raw), sess = ev.data && ev.data.object;
+  if ((ev.type === 'checkout.session.completed' && sess.payment_status === 'paid') || ev.type === 'checkout.session.async_payment_succeeded') await markPaid(env, sess);
+  if (ev.type === 'checkout.session.expired' || ev.type === 'checkout.session.async_payment_failed')
+    await sb(env, `noel_orders?stripe_session=eq.${enc(sess.id)}&status=eq.pending`, { method: 'PATCH', prefer: 'return=minimal', body: { status: ev.type.endsWith('expired') ? 'expired' : 'failed' } });
+  return new Response('ok');
+}
+
+// Passe la commande en « payée » une seule fois (le filtre status=pending évite les doublons d'emails).
+async function markPaid(env, sess) {
+  const rows = await sb(env, `noel_orders?stripe_session=eq.${enc(sess.id)}&status=in.(pending,expired)`, { method: 'PATCH', prefer: 'return=representation', body: {
+    status: 'paid', paid_at: new Date().toISOString(), stripe_payment_intent: sess.payment_intent || null,
+    amount_paid_cents: sess.amount_total ?? null, email: (sess.customer_details && sess.customer_details.email) || undefined,
+  } });
+  if (rows && rows[0]) await mails(env, rows[0]).catch(e => console.error('mail', e));
+}
+
+// ════════════════ Emails (Brevo) ════════════════
+async function mails(env, o) {
+  if (!env.BREVO_API_KEY) return;
+  const S = SITES[o.site], e = c => (c / 100).toLocaleString('fr-FR', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+  const when = `jeudi ${o.pickup_day} décembre, ${o.pickup_slot.replace(' – ', ' à ')}`;
+  const rows = o.lines.map(l => `<tr><td style="padding:6px 0">${l.qty > 1 ? l.qty + ' × ' : ''}<b>${esc(l.name)}</b><br><span style="color:#6b7280;font-size:13px">${esc(l.desc)}</span></td><td style="padding:6px 0;text-align:right;white-space:nowrap">${e(l.cents * l.qty)}</td></tr>`).join('')
+    + (o.gift ? `<tr><td style="padding:6px 0"><b>Six huîtres n°3</b></td><td style="text-align:right">Offertes</td></tr>` : '')
+    + (o.discount_cents ? `<tr><td style="padding:6px 0">Code ${esc(o.promo)}</td><td style="text-align:right">−${e(o.discount_cents)}</td></tr>` : '')
+    + `<tr><td style="padding:10px 0 0;border-top:1px solid #e5dccb"><b>Payé</b></td><td style="padding:10px 0 0;border-top:1px solid #e5dccb;text-align:right"><b>${e(o.amount_paid_cents ?? o.total_cents)}</b></td></tr>`;
+  const table = `<table style="width:100%;border-collapse:collapse;font-size:15px">${rows}</table>`;
+  const wrap = inner => `<div style="background:#F6F1E7;padding:28px 16px;font-family:Inter,Arial,sans-serif;color:#0D255C"><div style="max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px">${inner}</div></div>`;
+  const send = (to, subject, html, replyTo) => fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST',
+    headers: { 'api-key': env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ sender: { name: S.label, email: env.SENDER_EMAIL }, to: [{ email: to }], subject, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}) }) });
+  const jobs = [];
+  if (o.email) jobs.push(send(o.email, `Votre commande de Noël ${o.id}`, wrap(
+    `<p style="font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#D09D39;margin:0 0 6px">Commande ${o.id}</p>
+     <h1 style="font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:26px;margin:0 0 12px">Merci, ${esc(String(o.name).split(' ')[0])}.</h1>
+     <p style="margin:0 0 18px">Votre commande vous attend <b>${when}</b>, ${S.place}. Donnez simplement votre nom sur place.</p>${table}
+     <p style="font-size:13px;color:#6b7280;margin:18px 0 0">${o.site === 'surzur' ? 'Huîtres fermées, à emporter.' : ''} Une question ? Répondez à cet email.</p>`), env['NOTIFY_' + o.site.toUpperCase()]));
+  const shop = env['NOTIFY_' + o.site.toUpperCase()];
+  if (shop) jobs.push(send(shop, `Noël · ${o.pickup_day}/12 ${o.pickup_slot} · ${o.name} · ${e(o.amount_paid_cents ?? o.total_cents)}`, wrap(
+    `<h1 style="font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:22px;margin:0 0 10px">Nouvelle commande ${o.id}</h1>
+     <p style="margin:0 0 16px"><b>${esc(o.name)}</b> · ${esc(o.tel)}${o.email ? ' · ' + esc(o.email) : ''}<br>Retrait ${when}</p>${table}`), o.email));
+  await Promise.all(jobs);
+}
+
+// ════════════════ Stripe ════════════════
+async function stripe(env, path, form, method = 'POST') {
+  const r = await fetch('https://api.stripe.com/v1/' + path, { method,
+    headers: { authorization: 'Bearer ' + env.STRIPE_SECRET_KEY, ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}), 'stripe-version': '2024-06-20' },
+    body: form ? form.toString() : undefined });
+  const j = await r.json();
+  if (!r.ok) { const err = new Error('Stripe ' + r.status + ' ' + JSON.stringify(j.error || j)); err.code = j.error && j.error.code; throw err; }
+  return j;
+}
+// Un coupon Stripe par code promo (créé à la première utilisation, réutilisé ensuite)
+async function coupon(env, code, pct) {
+  const id = `NOEL-${code}-${pct}`;
+  const f = new URLSearchParams({ id, percent_off: String(pct), duration: 'once', name: `Code ${code}` });
+  try { await stripe(env, 'coupons', f); } catch (e) { if (e.code !== 'resource_already_exists') throw e; }
+  return id;
+}
+// Signature Stripe : en-tête « t=…,v1=… », HMAC-SHA256 de « t.corps », tolérance 5 minutes
+async function verifySig(raw, header, secret) {
+  if (!secret) return false;
+  const parts = Object.fromEntries(header.split(',').map(p => p.split('=')).filter(p => p.length === 2).map(([k, v]) => [k.trim(), v]));
+  const t = +parts.t, sigs = header.split(',').filter(p => p.startsWith('v1=')).map(p => p.slice(3));
+  if (!t || !sigs.length || Math.abs(Date.now() / 1000 - t) > 300) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${raw}`)));
+  const hex = [...mac].map(b => b.toString(16).padStart(2, '0')).join('');
+  return sigs.some(s => s.length === hex.length && [...s].reduce((d, c, i) => d | (c.charCodeAt(0) ^ hex.charCodeAt(i)), 0) === 0);
+}
+
+// ════════════════ Outils ════════════════
+async function sb(env, path, { method = 'GET', body, prefer } = {}) {
+  const k = env.SUPABASE_SERVICE_KEY || '';
+  const h = { apikey: k, 'content-type': 'application/json' };
+  if (!k.startsWith('sb_')) h.authorization = 'Bearer ' + k;
+  if (prefer) h.prefer = prefer;
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error('Supabase ' + r.status + ' ' + await r.text());
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+const rand = n => { const a = crypto.getRandomValues(new Uint8Array(n)); return [...a].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join(''); };
+const enc = encodeURIComponent;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const originOk = (o, env) => String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean).some(a => o === a || (a.startsWith('*.') && o.endsWith(a.slice(1))));
+function corsHeaders(req, env) {
+  const o = req.headers.get('origin') || '';
+  return { 'access-control-allow-origin': originOk(o, env) ? o : 'null', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', vary: 'origin' };
+}
+const json = (o, s, h) => new Response(JSON.stringify(o), { status: s, headers: { ...h, 'content-type': 'application/json' } });

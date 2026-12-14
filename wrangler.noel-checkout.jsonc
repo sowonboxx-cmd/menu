@@ -1,0 +1,24 @@
+// Paiement Stripe des commandes de Noël Drevici (Paris + Surzur). Voir workers/noel-checkout.js.
+// Servi sur paiement.beltab.app.
+// Secrets à créer dans Cloudflare (jamais dans ce fichier) :
+//   STRIPE_SECRET_KEY      clé secrète Stripe (sk_test_… pour les essais, sk_live_… le jour J)
+//   STRIPE_WEBHOOK_SECRET  whsec_… du point de terminaison https://paiement.beltab.app/webhook
+//   SUPABASE_SERVICE_KEY, BREVO_API_KEY  (les mêmes que resa-notify)
+// Commande de déploiement :
+//   npx wrangler deploy --config wrangler.noel-checkout.jsonc
+{
+  "name": "noel-checkout",
+  "compatibility_date": "2026-10-01",
+  "main": "./workers/noel-checkout.js",
+  "routes": [{ "pattern": "paiement.beltab.app", "custom_domain": true }],
+  "vars": {
+    "SUPABASE_URL": "https://fdbzzkzfipzabryfanun.supabase.co",
+    "SENDER_EMAIL": "reservation@beltab.app",
+    // Qui reçoit l'alerte « nouvelle commande » (laisser vide = pas d'alerte)
+    "NOTIFY_PARIS": "",
+    "NOTIFY_SURZUR": "",
+    // Codes promo : CODE → remise en %. Doit correspondre à PROMOS dans les deux pages.
+    "PROMOS": "{\"POTES10\":10}",
+    "ALLOWED_ORIGINS": "https://drevici-preview.beltab.app,https://drevicioyster.fr,https://www.drevicioyster.fr,https://drevicioyster.com,https://www.drevicioyster.com,*.beltab.app"
+  }
+}

@@ -956,20 +956,46 @@ function renderDrawer(){
   foot.innerHTML=`<div class="tot"><span>Total</span><b class="tab">${eur(s)}</b></div><button class="cta wide" id="next">Choisir le retrait</button>`;
   $('next').onclick=()=>{step=XV==='2'?'pickup':'extras';renderDrawer();};
 }
+// Paiement Stripe : le worker paiement.beltab.app recalcule les prix et ouvre la page de paiement Stripe.
+// Tant que Stripe n'est pas branché, la preview simule le paiement (jamais le site en ligne).
+const CHECKOUT_URL='https://paiement.beltab.app';
+const SIMU=/preview|localhost|127\.0\.0\.1/.test(location.hostname);
+function payErr(m){const b=$('pay');if(!b)return;b.disabled=false;b.textContent='Payer '+eur(sub()-disc(sub()));toast(m||'Le paiement n’a pas pu démarrer. Réessayez.');}
 function pay(){
   const b=$('pay');b.disabled=true;b.textContent='Redirection vers le paiement…';
-  setTimeout(()=>{
-    const s=sub(),num='DRV-'+pick.day+'12-'+String(Math.floor(1000+Math.random()*9000));
-    const lines=cart.map(l=>`<div><span>${l.qty>1?l.qty+' × ':''}${l.name}</span><b class="tab">${eur(l.price*l.qty)}</b></div>`).join('')+(s>=GIFT_AT?'<div><span>Six huîtres n°3</span><b>Offertes</b></div>':'');
-    const first=(pick.name||'').trim().split(' ')[0];
-    step='done';$('dTitle').textContent='Commande confirmée';
-    $('dBody').innerHTML=`<div class="done"><img src="${LOGO_TEXTE}" alt="Drevici Oyster Paris"><div class="eyebrow tab">Commande ${num}</div><h3>Merci, ${first}.</h3>
-      <p>Votre plateau vous attend jeudi ${pick.day} décembre, ${pick.slot.replace(' – ',' à ')}, au 8 rue Biot.</p>
-      <div class="recap">${lines}${disc(s)?`<div><span>Code ${promo}</span><b class="tab">−${eur(disc(s))}</b></div>`:''}<div style="margin-top:6px;padding-top:8px;box-shadow:inset 0 1px 0 var(--paper-2)"><span>Payé</span><b class="tab">${eur(s-disc(s))}</b></div></div>
-      <p class="small">Le reçu part par email. Donnez simplement votre nom au comptoir.</p></div>`;
-    $('dFoot').innerHTML=`<button class="cta wide" id="fin">Retour aux plateaux</button>`;
-    $('fin').onclick=()=>{cart=[];promo=null;step='cart';pick={day:null,slot:null};save();render();closeDrawer();};
-  },1100);
+  const s=sub(),dd=disc(s);
+  const simulate=()=>setTimeout(()=>{const o=({id:'DRV-'+pick.day+'12-'+String(Math.floor(1000+Math.random()*9000)),lines:cart.map(l=>({qty:l.qty,name:l.name,cents:Math.round(l.price*100)})),gift:s>=GIFT_AT,promo,discount_cents:Math.round(dd*100),paid:Math.round((s-dd)*100),day:pick.day,slot:pick.slot,first:(pick.name||'').trim().split(' ')[0]});clearCart();done(o);},900);
+  try{sessionStorage.setItem('drv-noel-pick',JSON.stringify({pick,promo}))}catch(e){}
+  fetch(CHECKOUT_URL+'/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({site:'paris',path:location.pathname,promo,pick,lines:cart.map(l=>({ref:l.ref,qty:l.qty}))})})
+    .then(r=>r.json().catch(()=>({})).then(j=>{if(r.ok&&j.url){location.href=j.url;return;}if(SIMU&&(r.status===503||r.status===404))return simulate();payErr(j.error);}))
+    .catch(()=>SIMU?simulate():payErr());
+}
+function clearCart(){cart=[];promo=null;pick={day:null,slot:null};save();render();try{sessionStorage.removeItem('drv-noel-pick')}catch(e){}}
+// Retour de Stripe : ?paid=cs_… (payé) ou ?annule=1 (abandon)
+function retourStripe(){
+  const q=new URLSearchParams(location.search),sid=q.get('paid');
+  if(!sid&&!q.has('annule'))return;
+  history.replaceState(null,'',location.pathname+location.hash);
+  if(q.has('annule')){try{const v=JSON.parse(sessionStorage.getItem('drv-noel-pick')||'null');if(v){pick=v.pick||pick;promo=v.promo||null;}}catch(e){}step='pickup';openDrawer();toast('Paiement annulé. Votre bourriche vous attend.');return;}
+  step='done';$('dTitle').textContent='Paiement en cours…';$('dBody').innerHTML='<div class="done"><p>Un instant, on vérifie votre paiement.</p></div>';$('dFoot').innerHTML='';
+  $('drawer').classList.add('open');$('scrim').classList.add('open');$('drawer').setAttribute('aria-hidden','false');
+  const ask=(n)=>fetch(CHECKOUT_URL+'/order?session_id='+encodeURIComponent(sid)).then(r=>r.json()).then(o=>{
+    if(o.status==='paid'){clearCart();done({id:o.id,lines:o.lines,gift:o.gift,promo:o.promo,discount_cents:o.discount_cents,paid:o.total_cents,day:o.pickup_day,slot:o.pickup_slot,first:o.first});}
+    else if(n<4)setTimeout(()=>ask(n+1),1500);
+    else{$('dTitle').textContent='Paiement en attente';$('dBody').innerHTML='<div class="done"><p>Nous n’avons pas encore la confirmation de Stripe. Si vous avez été débité, la confirmation arrive par email dans quelques minutes.</p></div>';}
+  }).catch(()=>n<4?setTimeout(()=>ask(n+1),1500):null);
+  ask(0);
+}
+const ec=c=>eur(c/100);
+function done(o){
+  step='done';$('dTitle').textContent='Commande confirmée';
+  const lines=o.lines.map(l=>`<div><span>${l.qty>1?l.qty+' × ':''}${l.name}</span><b class="tab">${ec(l.cents*l.qty)}</b></div>`).join('')+(o.gift?'<div><span>Six huîtres n°3</span><b>Offertes</b></div>':'')+(o.discount_cents?`<div><span>Code ${o.promo}</span><b class="tab">−${ec(o.discount_cents)}</b></div>`:'');
+  $('dBody').innerHTML=`<div class="done"><img src="${LOGO_TEXTE}" alt="Drevici Oyster Paris"><div class="eyebrow tab">Commande ${o.id}</div><h3>Merci, ${o.first}.</h3>
+    <p>Votre plateau vous attend jeudi ${o.day} décembre, ${o.slot.replace(' – ',' à ')}, au 8 rue Biot.</p>
+    <div class="recap">${lines}<div style="margin-top:6px;padding-top:8px;box-shadow:inset 0 1px 0 var(--paper-2)"><span>Payé</span><b class="tab">${ec(o.paid)}</b></div></div>
+    <p class="small">Le reçu part par email. Donnez simplement votre nom au comptoir.</p></div>`;
+  $('dFoot').innerHTML=`<button class="cta wide" id="fin">Retour aux plateaux</button>`;
+  $('fin').onclick=()=>{step='cart';render();closeDrawer();};
 }
 function openDrawer(){clearTimeout(tT);$('toast').classList.remove('show');if(step==='done')step='cart';renderDrawer();$('drawer').classList.add('open');$('scrim').classList.add('open');$('drawer').setAttribute('aria-hidden','false');}
 function closeDrawer(){$('drawer').classList.remove('open');$('scrim').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');if(step==='pickup')step='cart';}
@@ -990,7 +1016,7 @@ addEventListener('resize',fitHero);addEventListener('scroll',()=>document.body.c
 $('mdown').onclick=()=>{const i=$('info');scrollTo({top:i.getBoundingClientRect().top+scrollY-(parseFloat(getComputedStyle(document.body).getPropertyValue('--hh'))||64)-6,behavior:'smooth'});};
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();});
 enter();mq.addEventListener('change',render);setTimeout(bakeAll,50);setTimeout(fitHero,0);
-render();
+render();retourStripe();
 })();
 </script>
 </body>
