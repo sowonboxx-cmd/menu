@@ -145,6 +145,7 @@ async function checkout(req, env, cors) {
   const f = new URLSearchParams();
   f.set('mode', 'payment');
   f.set('locale', 'fr');
+  f.set('adaptive_pricing[enabled]', 'false'); // toujours en euros, pas de conversion de devise
   f.set('success_url', `${back}?paid={CHECKOUT_SESSION_ID}`);
   f.set('cancel_url', `${back}?annule=1`);
   f.set('client_reference_id', id);
