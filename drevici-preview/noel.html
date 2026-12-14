@@ -85,6 +85,15 @@ h1{font-family:var(--f-title);font-weight:700;font-size:clamp(40px,4.4vw,62px);l
 .row:not(.on) .step{background:var(--white)}
 .step button{width:30px;height:30px;border-radius:999px;font-size:17px;line-height:1;display:grid;place-items:center;color:var(--navy)}
 .step button:hover{background:var(--paper-2)}
+.qty{display:flex;align-items:center;background:var(--bg);border-radius:999px;padding:3px;height:50px;flex:none}
+.qty button{width:36px;height:44px;border-radius:999px;font-size:19px;line-height:1;display:grid;place-items:center;color:var(--navy)}
+.qty button:hover:not(:disabled){background:var(--paper-2)}
+.qty button:disabled{opacity:.3;cursor:default}
+.qty span{min-width:20px;text-align:center;font-weight:700;color:var(--navy);font-size:16px}
+.already{margin:8px 0 0;font-size:13px;color:var(--text-2)}
+body[data-add] .card .buy{flex-wrap:wrap;gap:12px;justify-content:space-between}
+body[data-add] .card .buy .cta{border-radius:999px;flex:1 1 100%;order:3}
+body[data-add] .card .buy .price{margin-right:0}
 .step button:disabled{opacity:.3;cursor:default;background:none}
 .step span{min-width:18px;text-align:center;font-weight:700;font-size:13px}
 .sauces{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 18px}
@@ -538,7 +547,11 @@ html,body{touch-action:manipulation}
   .card .sec.gift .retrait{font-size:13px;margin-top:0!important}
   .stage{padding-block:0 40px!important}
   .mrow{display:flex}
-  .mbar .cta{flex:1;padding:15px;border-radius:999px 0 0 999px;background:var(--navy)}
+  .mbar .cta{flex:1;padding:15px;border-radius:999px;background:var(--navy)}
+  .mqty{display:flex;align-items:center;background:var(--white);border-radius:999px;padding:3px;margin-right:8px;box-shadow:0 1px 4px rgba(13,37,92,.12)}
+  .mqty button{width:38px;height:44px;border-radius:999px;font-size:20px;color:var(--navy);display:grid;place-items:center}
+  .mqty button:disabled{opacity:.3}
+  .mqty span{min-width:18px;text-align:center;font-weight:700;color:var(--navy)}
   .mplus{width:58px;border-radius:0 999px 999px 0;background:var(--navy);color:var(--white);font-size:24px;box-shadow:inset 1px 0 0 rgba(255,255,255,.25)}
   .mplus:disabled{opacity:.5}
   .band{grid-template-columns:1fr;gap:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 140px}
@@ -612,7 +625,7 @@ html,body{touch-action:manipulation}
   </section>
 </main>
 
-<div class="mbar" id="mbar"><p id="mGift"></p><div class="mrow"><button class="cta" id="mCta">Commander</button><button class="mplus" id="mPlus" aria-label="Ajouter à la bourriche et continuer">+</button></div></div>
+<div class="mbar" id="mbar"><p id="mGift"></p><div class="mrow"><div class="mqty" role="group" aria-label="Nombre de plateaux"><button id="mMinus" aria-label="Un plateau de moins">−</button><span id="mQ" class="tab">1</span><button id="mMore" aria-label="Un plateau de plus">+</button></div><button class="cta" id="mCta">Commander</button></div></div>
 
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Bourriche" aria-hidden="true">
@@ -637,6 +650,11 @@ const bar=v=>{const p=Math.min(100,Math.round(v/GIFT_AT*100)),r=Math.max(0,GIFT_
 const setRail=()=>{const v='';document.body.dataset.rail=v.includes('b')?'b':'a';const d=(v.replace(/[maxgt]\d/g,'').match(/[1-6]/)||['1'])[0];document.body.dataset.pf=v.includes('i')?'i':'p';document.body.dataset.info=d;document.body.dataset.price=v.includes('o')?'g':'w';document.body.dataset.sel=((location.hash.match(/s([1-6])/)||[,'6'])[1]);document.body.dataset.bo=((location.hash.match(/b([1-3])/)||[,'3'])[1]);document.body.dataset.ar=((location.hash.match(/a([1-4])/)||[,'3'])[1]);document.body.dataset.pk=((location.hash.match(/p([1-3])/)||[,'3'])[1]);const mm=v.match(/m([1-6])/);document.body.dataset.m=mm?mm[1]:'5';const aa=v.match(/a([1-3])/);document.body.dataset.add=aa?aa[1]:'3';const xx=v.match(/x([1-3])/);document.body.dataset.x=xx?xx[1]:'3';const tt=v.match(/t([1-3])/);document.body.dataset.t=tt?tt[1]:'2';const gg=v.match(/g([12])/);document.body.dataset.g=gg?gg[1]:'2';if(typeof render==='function')try{render()}catch(e){}};setRail();
 const CMD=()=>true;
 const ctaLabel=()=>CMD()?'Commander':'Ajouter à la bourriche';
+const qtyBox=(dis)=>`<div class="qty" role="group" aria-label="Nombre de plateaux"><button data-q="-1" aria-label="Un plateau de moins" ${qty<=1||dis?'disabled':''}>−</button><span class="tab">${qty}</span><button data-q="1" aria-label="Un plateau de plus" ${dis?'disabled':''}>+</button></div>`;
+const inCart=ref=>{const l=cart.find(x=>x.ref===ref);return l?l.qty:0;};
+const already=n=>n?`<p class="already">Déjà ${n} dans votre bourriche.</p>`:'';
+function bindQty(root){root.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{qty=Math.max(1,Math.min(20,qty+(+b.dataset.q)));render();});}
+function mQty(dis){$('mQ').textContent=qty;$('mMinus').disabled=dis||qty<=1;$('mMore').disabled=!!dis;$('mMinus').onclick=()=>{qty=Math.max(1,qty-1);render();};$('mMore').onclick=()=>{qty=Math.min(20,qty+1);render();};}
 const ctaLink=()=>{const a=document.body.dataset.add;return a==='2'?'<button class="addb pill" id="addOnly" title="Ajouter à la bourriche et continuer">+ Ajouter</button>':'<button class="addb round" id="addOnly" title="Ajouter à la bourriche et continuer" aria-label="Ajouter à la bourriche et continuer">+</button>';};
 const $=id=>document.getElementById(id);
 
@@ -664,7 +682,7 @@ const COMPOSE=PLATEAUX.length;
 const eur=n=>{n=Math.round(n*100)/100;return n.toLocaleString('fr-FR',n%1?{minimumFractionDigits:2,maximumFractionDigits:2}:{})+' €';};
 
 /* ---- État ---- */
-let view=0, comp={huitres:1}, sauces={mayo:true,echalote:true}, cart=[], step='cart', pick={day:null,slot:null};
+let qty=1, view=0, comp={huitres:1}, sauces={mayo:true,echalote:true}, cart=[], step='cart', pick={day:null,slot:null};
 try{const sv=JSON.parse(localStorage.getItem('drv-noel-3')||'null');if(sv){cart=sv.cart||[];comp=sv.comp||comp;}}catch(e){}
 const save=()=>{try{localStorage.setItem('drv-noel-3',JSON.stringify({cart,comp,sauces}))}catch(e){}};
 const mq=matchMedia('(max-width:760px)'); const mob=()=>mq.matches;
@@ -782,11 +800,12 @@ function renderInfo(pins){
     el.innerHTML=`<div class="card">
       <div class="sec head"><div class="eyebrow">${p.pers}</div><h1>${mName(view)||p.name}</h1><p class="sub">${p.sub}</p></div>
       <div class="sec items"><div class="lbl">Dans le plateau</div><div class="its">${rows}</div></div>
-      <div class="sec buy"><div class="price tab">${eur(p.price)}</div><button class="cta" id="add">${ctaLabel()}</button>${ctaLink()}</div>
-      <div class="sec gift"><span class="gt">${giftHTML(p.price)}</span>${bar(s||p.price)}</div></div>`;
-    $('add').onclick=()=>{addPreset(p);if(CMD())openDrawer();};if($('addOnly'))$('addOnly').onclick=()=>addPreset(p);
-    $('mCta').textContent=`Commander · ${eur(p.price)}`;$('mCta').disabled=false;$('mCta').onclick=()=>{addPreset(p);openDrawer();};$('mPlus').disabled=false;$('mPlus').onclick=()=>addPreset(p);
-    $('mGift').textContent=giftHTML(p.price);
+      <div class="sec buy"><div class="price tab">${eur(p.price*qty)}</div>${qtyBox()}<button class="cta" id="add">${ctaLabel()}${qty>1?` ${qty} plateaux`:''}</button></div>${already(inCart(p.id))}
+      <div class="sec gift"><span class="gt">${giftHTML(p.price*qty)}</span>${bar(s||p.price*qty)}</div></div>`;
+    bindQty(el);
+    $('add').onclick=()=>{addPreset(p,qty);qty=1;render();if(CMD())openDrawer();};
+    $('mCta').textContent=`Commander${qty>1?' '+qty+' plateaux':''} · ${eur(p.price*qty)}`;$('mCta').disabled=false;$('mCta').onclick=()=>{addPreset(p,qty);qty=1;render();openDrawer();};mQty(false);
+    $('mGift').textContent=giftHTML(p.price*qty);
   }else{
     const t=compTotal(), n=compCount();
     const row=k=>{const it=ITEMS[k],q=comp[k]||0;return `<div class="row ${q?'on':''}"><div><div class="nm">${it.name}</div><div class="u">${it.unit} · ${eur(it.price)}</div></div>
@@ -794,14 +813,15 @@ function renderInfo(pins){
     const pct=Math.min(100,(s+t)/GIFT_AT*100);
     el.innerHTML=`<div class="card compo"><div class="sec head"><div class="eyebrow">Sur mesure</div><h1>Composez le vôtre</h1><p class="sub">Ce qui est en couleur est dans votre plateau.</p></div>
       <div class="sec"><div class="comp">${ORDER.map(row).join('')}</div>${n?'<button class="lnk reset" id="compReset">Tout remettre à zéro</button>':''}</div>
-      <div class="sec buy"><div class="price tab">${eur(t)}</div><button class="cta" id="add" ${n?'':'disabled'}>${ctaLabel()}</button>${n?ctaLink():ctaLink().replace('<button','<button disabled')}</div>
-      <div class="sec gift"><span class="gt">${t>=GIFT_AT?'Six huîtres offertes avec ce plateau.':`Plus que ${eur(GIFT_AT-t)} pour six huîtres offertes.`}</span>${bar(t)}</div></div>`;
+      <div class="sec buy"><div class="price tab">${eur(t*qty)}</div>${qtyBox(!n)}<button class="cta" id="add" ${n?'':'disabled'}>${ctaLabel()}${qty>1?` ${qty} plateaux`:''}</button></div>${n?already(inCart('custom:'+sig())):''}
+      <div class="sec gift"><span class="gt">${t*qty>=GIFT_AT?'Six huîtres offertes avec ce plateau.':`Plus que ${eur(GIFT_AT-t*qty)} pour six huîtres offertes.`}</span>${bar(t*qty)}</div></div>`;
     el.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;comp[k]=Math.max(0,(comp[k]||0)+(+b.dataset.d));if(!comp[k])delete comp[k];save();render();});
     el.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sauces[b.dataset.s]=!sauces[b.dataset.s];save();render();});
     if($('compReset'))$('compReset').onclick=()=>{comp={};save();render();};
-    $('add').onclick=()=>{const had=compCount();addCustom();if(had&&CMD())openDrawer();};if($('addOnly'))$('addOnly').onclick=addCustom;
-    $('mCta').textContent=n?`Commander · ${eur(t)}`:'Choisissez vos fruits de mer';$('mCta').disabled=!n;$('mCta').onclick=()=>{if(!compCount())return;addCustom();openDrawer();};$('mPlus').disabled=!n;$('mPlus').onclick=addCustom;
-    $('mGift').textContent=giftHTML(t);
+    bindQty(el);
+    $('add').onclick=()=>{if(!compCount())return;addCustom(qty);qty=1;render();if(CMD())openDrawer();};
+    $('mCta').textContent=n?`Commander${qty>1?' '+qty+' plateaux':''} · ${eur(t*qty)}`:'Choisissez vos fruits de mer';$('mCta').disabled=!n;$('mCta').onclick=()=>{if(!compCount())return;addCustom(qty);qty=1;render();openDrawer();};mQty(!n);
+    $('mGift').textContent=giftHTML(t*qty);
   }
 }
 
@@ -836,7 +856,7 @@ let enterT;function enter(){const p=$('plate');p.classList.add('enter');clearTim
 const TR=()=>mob()?'m':'2';
 const TRS={'m':d=>[[{transform:'none',opacity:1},{transform:`translateX(${-d*22}%)`,opacity:0}],[{transform:`translateX(${d*22}%)`,opacity:0},{transform:'none',opacity:1}],160,300],'2':d=>[[{transform:'none',opacity:1,filter:'blur(0)'},{transform:`translateX(${-d*35}%) scale(.94)`,opacity:0,filter:'blur(6px)'}],[{transform:`translateX(${d*35}%) scale(.94)`,opacity:0,filter:'blur(6px)'},{transform:'none',opacity:1,filter:'blur(0)'}],600,1250]};
 let busyGo=false;
-function go(v){v=(v+COMPOSE+1)%(COMPOSE+1);if(v===view||busyGo)return;
+function go(v){v=(v+COMPOSE+1)%(COMPOSE+1);if(v===view||busyGo)return;qty=1;
   const d=(v===(view+1)%(COMPOSE+1))?1:(v===(view+COMPOSE)%(COMPOSE+1)?-1:(v>view?1:-1));
   const p=$('plate');
   if(matchMedia('(prefers-reduced-motion:reduce)').matches){view=v;enter();render();return;}
@@ -880,17 +900,17 @@ document.addEventListener('keydown',e=>{if($('drawer').classList.contains('open'
 
 /* ---- Bourriche ---- */
 const sig=()=>ORDER.filter(k=>comp[k]).map(k=>k+comp[k]).join('-')+'|'+Object.keys(sauces).filter(k=>sauces[k]).join(',');
-function addPreset(p){
+function addPreset(p,n=1){
   const ex=cart.find(l=>l.ref===p.id);
-  if(ex)ex.qty++;else cart.push({ref:p.id,name:p.name,desc:ORDER.filter(k=>p.c[k]).map(k=>ITEMS[k].full(p.c[k])).join(', '),price:p.price,qty:1});
-  added(`${p.name} est dans la bourriche`);
+  if(ex)ex.qty+=n;else cart.push({ref:p.id,name:p.name,desc:ORDER.filter(k=>p.c[k]).map(k=>ITEMS[k].full(p.c[k])).join(', '),price:p.price,qty:n});
+  added(n>1?`${n} plateaux ${p.name} dans la bourriche`:`${p.name} est dans la bourriche`);
 }
-function addCustom(){
+function addCustom(n=1){
   if(!compCount())return;
   const sg=sig(), ex=cart.find(l=>l.ref==='custom:'+sg);
   const sc=Object.keys(sauces).filter(k=>sauces[k]).map(k=>SAUCES[k].name.toLowerCase());
-  if(ex)ex.qty++;else cart.push({ref:'custom:'+sg,name:'Plateau composé',desc:ORDER.filter(k=>comp[k]).map(k=>ITEMS[k].full(comp[k])).join(', ')+(sc.length?' · '+sc.join(', '):''),price:compTotal(),qty:1});
-  added('Votre plateau est dans la bourriche');
+  if(ex)ex.qty+=n;else cart.push({ref:'custom:'+sg,name:'Plateau composé',desc:ORDER.filter(k=>comp[k]).map(k=>ITEMS[k].full(comp[k])).join(', ')+(sc.length?' · '+sc.join(', '):''),price:compTotal(),qty:n});
+  added(n>1?`${n} plateaux composés dans la bourriche`:'Votre plateau est dans la bourriche');
 }
 function added(msg){
   save();render();toast(msg);
