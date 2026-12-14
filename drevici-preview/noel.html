@@ -212,6 +212,7 @@ h1{font-family:var(--f-title);font-weight:700;font-size:clamp(40px,4.4vw,62px);l
 /* Maquettes : contenu écrit d'un seul tenant ; bouton bleu (m1, m5) ou rouge (m3, m6) ; quantité en gras (m5, m6) */
 .lnk{flex-basis:100%;text-align:left;font-size:13px;color:var(--text-2);text-decoration:underline;text-underline-offset:3px;margin-top:2px}
 .lnk:hover{color:var(--ink)}
+.lnk.reset{display:block;margin-top:12px;background:none;border:0;padding:0;cursor:pointer;font:inherit;font-size:13px}
 [data-m="1"] .cta,[data-m="5"] .cta{background:var(--navy)}
 [data-m="1"] .cta:hover,[data-m="5"] .cta:hover{background:var(--ink)}
 .it{grid-template-columns:1fr auto!important}
@@ -334,6 +335,7 @@ h1{font-family:var(--f-title);font-weight:700;font-size:clamp(40px,4.4vw,62px);l
 .shc{text-align:center}.shc b{display:block;font-size:22px;color:var(--ink)}.shc span{font-size:13px;color:var(--muted)}
 .shok{width:100%;margin-top:14px;background:var(--navy);color:#fff;border-radius:999px;padding:16px;font-size:15px;font-weight:600}
 .mleg.vh .hint2{font-size:13px;font-weight:600;color:var(--navy);background:var(--white,#fff);border-radius:999px;padding:10px 18px}
+.mleg.vh .rz{border:0;font-family:inherit;cursor:pointer;color:var(--red);background:transparent;text-decoration:underline;text-underline-offset:3px;padding:10px 8px}
 /* Maquettes mobile : légendes (l1-l6) et sélection (s1-s4) */
 html,body{touch-action:manipulation}
 #mleg,#mrail,#mpeek,.mdown,.mnav,.mdots{display:none}
@@ -757,7 +759,7 @@ function renderPlate(){
       ov+=`<g transform="translate(${x} ${y})"><g class="co" style="--i:${i}">${g}</g></g>`;
     });
     if(mob())ORDER.forEach(k=>{const z=ITEMS[k].z;if(z)ov+=`<ellipse class="hit" data-k="${k}" cx="${z[0]}" cy="${z[1]}" rx="${z[2]*1.05}" ry="${z[3]*1.05}"/>`;});
-    if(mob()){const leg=$('mleg');if(leg){leg.className='mleg vh';leg.innerHTML='<span class="hint2">Touchez un produit pour l’ajouter</span>';}}
+    if(mob()){const leg=$('mleg');if(leg){leg.className='mleg vh';leg.innerHTML='<span class="hint2">Touchez un produit pour l’ajouter</span>'+(compCount()?'<button class="hint2 rz" id="mReset">Remettre à zéro</button>':'');const r=$('mReset');if(r)r.onclick=()=>{comp={};save();render();};}}
   }
   $('overlay').innerHTML=ov;
   $('overlay').querySelectorAll('.hit').forEach(h=>h.onclick=()=>openSheet(h.dataset.k));
@@ -791,11 +793,12 @@ function renderInfo(pins){
       <div class="step"><button data-k="${k}" data-d="-1" aria-label="Retirer ${it.name}" ${q?'':'disabled'}>−</button><span class="tab">${q}</span><button data-k="${k}" data-d="1" aria-label="Ajouter ${it.name}">+</button></div></div>`;};
     const pct=Math.min(100,(s+t)/GIFT_AT*100);
     el.innerHTML=`<div class="card compo"><div class="sec head"><div class="eyebrow">Sur mesure</div><h1>Composez le vôtre</h1><p class="sub">Ce qui est en couleur est dans votre plateau.</p></div>
-      <div class="sec"><div class="comp">${ORDER.map(row).join('')}</div></div>
+      <div class="sec"><div class="comp">${ORDER.map(row).join('')}</div>${n?'<button class="lnk reset" id="compReset">Tout remettre à zéro</button>':''}</div>
       <div class="sec buy"><div class="price tab">${eur(t)}</div><button class="cta" id="add" ${n?'':'disabled'}>${ctaLabel()}</button>${n?ctaLink():ctaLink().replace('<button','<button disabled')}</div>
       <div class="sec gift"><span class="gt">${t>=GIFT_AT?'Six huîtres offertes avec ce plateau.':`Plus que ${eur(GIFT_AT-t)} pour six huîtres offertes.`}</span>${bar(t)}</div></div>`;
     el.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;comp[k]=Math.max(0,(comp[k]||0)+(+b.dataset.d));if(!comp[k])delete comp[k];save();render();});
     el.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sauces[b.dataset.s]=!sauces[b.dataset.s];save();render();});
+    if($('compReset'))$('compReset').onclick=()=>{comp={};save();render();};
     $('add').onclick=()=>{const had=compCount();addCustom();if(had&&CMD())openDrawer();};if($('addOnly'))$('addOnly').onclick=addCustom;
     $('mCta').textContent=n?`Commander · ${eur(t)}`:'Choisissez vos fruits de mer';$('mCta').disabled=!n;$('mCta').onclick=()=>{if(!compCount())return;addCustom();openDrawer();};$('mPlus').disabled=!n;$('mPlus').onclick=addCustom;
     $('mGift').textContent=giftHTML(t);
