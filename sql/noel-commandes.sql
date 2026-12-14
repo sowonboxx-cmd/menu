@@ -29,3 +29,7 @@ alter table public.noel_orders enable row level security;
 drop policy if exists noel_orders_admin on public.noel_orders;
 create policy noel_orders_admin on public.noel_orders for select to authenticated
   using (exists (select 1 from public.restaurant_admins a where a.user_id = auth.uid() and a.client_slug = noel_orders.client_slug));
+
+-- Droits : sur ce projet, les nouvelles tables n'ont aucun droit par défaut (sans ça, le worker reçoit 403).
+grant select, insert, update on public.noel_orders to service_role;
+grant select on public.noel_orders to authenticated;
