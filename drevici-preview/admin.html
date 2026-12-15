@@ -1749,6 +1749,7 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 .rd-nt{margin-top:12px;background:var(--soft);border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.45;color:var(--ink)}
 .rd-ref{margin-top:12px;text-align:center;color:var(--mut);font-size:12px}
 .rsh-h{padding:0;min-height:0}.rsh-h .rdet-x{top:4px}
+html.emb .emb-main{max-width:1100px;margin:0 auto;padding:12px 16px 40px}html.emb .side,html.emb .tbar,html.emb .trialbar{display:none!important}
 </style>
 </head>
 <body>
@@ -1768,6 +1769,8 @@ body.vl-on #vzSheet #vzTxt{min-height:0;height:52px}
 const SB_URL='https://fdbzzkzfipzabryfanun.supabase.co';
 const SB_KEY='sb_publishable_9PaqDuXnWV3aOCBPk9ImmQ_4YgYTU9n';
 const QS=new URLSearchParams(location.search);
+// Démo commerciale : ?embed=1 ouvre une seule page (Table Boost, salle, emails, médias…) dans le site, sans menu ni barre du haut.
+const EMBED=QS.get('embed')==='1'; if(EMBED) document.documentElement.classList.add('emb');
 // Préview seulement : ?resto=surzur ouvre l'admin de Surzur (copie de la carte « drevici-surzur-test », vraies tables de Surzur). Retiré à la publication.
 const PV_SURZUR=QS.get('resto')==='surzur'&&!QS.get('slug');
 const SLUG=QS.get('slug')||(PV_SURZUR?'drevici-surzur-test':'drevici-test');
@@ -4798,9 +4801,9 @@ function render(){
   const vlBack=(route==='carte/voix'||route==='carte/detail')&&/^carte\/\d+\/\d+\/\d+$/.test(prevR);
   UI._lastRoute=route;
   { const onR=PG==='resa'&&!ARG; if(onR&&UI._lastPg!=='resa') r10Live(); UI._lastPg=onR?'resa':PG; }
-  let html=PG==='tuner'?`<div class="v2">${fn()}</div>`:`<div class="v2"><div class="shell">${side()}<div class="main">${trialBar()}${fn()}</div></div></div>`;
+  let html=PG==='tuner'||EMBED?`<div class="v2">${EMBED?`<div class="main emb-main">${fn()}</div>`:fn()}</div>`:`<div class="v2"><div class="shell">${side()}<div class="main">${trialBar()}${fn()}</div></div></div>`;
   if(isItem&&UI.itemBack) MBACK=UI.itemBack;
-  if(PG!=='tuner') html=html.replace('<div class="v2">','<div class="v2">'+topBar());
+  if(PG!=='tuner'&&!EMBED) html=html.replace('<div class="v2">','<div class="v2">'+topBar());
   html=levelOneCrumb(html);
   if(html.indexOf('class="crb"')>=0){ const f=DATA.restoFont?`'${String(DATA.restoFont).replace(/'/g,'')}',Inter,sans-serif`:'Inter,sans-serif'; html=html.replace('<div class="crb"',`<a class="rname" href="#/dash" style="font-family:${f};--rn:${/^#[0-9a-f]{3,8}$/i.test((DATA.brandColors||{}).primary||'')?DATA.brandColors.primary:'#10285e'}">${esc(DATA.restaurantName||'Mon restaurant')}</a><div class="crb"`); }
   // Mise à jour fine plutôt que tout redessiner : seuls les éléments qui changent
