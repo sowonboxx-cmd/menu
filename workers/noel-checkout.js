@@ -40,7 +40,8 @@ const EXTRAS = {
 };
 const CAL = { '2': 7, '3': 6, '4': 5 };            // Surzur : prix de la douzaine fermée selon le calibre
 const OFFRES = { a6: ['Demi-douzaine', 6], p12: ['Douzaine', 12] };
-const GIFT_AT = 100;                                  // Paris : six huîtres offertes dès 100 € (avant code promo)
+const GIFT_AT = 100;
+const DELIVERY = 20;                                  // Paris : livraison à domicile, forfait en euros                                  // Paris : six huîtres offertes dès 100 € (avant code promo)
 
 const SITES = {
   paris:  { prefix: 'DRV', slug: 'drevici-paris',  label: 'Drevici Oyster Paris', place: 'au 8 rue Biot, Paris 17e',
@@ -133,6 +134,12 @@ async function checkout(req, env, cors) {
   if (dl && Date.now() > Date.parse(dl)) return json({ error: 'Les commandes pour ce jour sont closes' }, 400, cors);
   if (name.length < 2 || tel.replace(/\D/g, '').length < 9) return json({ error: 'Nom et téléphone obligatoires' }, 400, cors);
   if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return json({ error: 'Email invalide' }, 400, cors);
+  // Livraison à domicile (Paris uniquement) : adresse obligatoire, forfait fixe
+  const deliv = site === 'paris' && pick.mode === 'livraison';
+  const addr = deliv ? [pick.addr, `${pick.zip || ''} ${pick.city || ''}`].map(x => String(x || '').trim()).join(', ').slice(0, 200) : '';
+  const note = deliv ? String(pick.note || '').trim().slice(0, 120) : '';
+  if (deliv && (String(pick.addr || '').trim().length < 5 || !/^\d{5}$/.test(String(pick.zip || '').trim()) || String(pick.city || '').trim().length < 2)) return json({ error: 'Adresse de livraison incomplète' }, 400, cors);
+  const delivCents = deliv ? DELIVERY * 100 : 0;
 
   const subtotal = lines.reduce((t, l) => t + l.cents * l.qty, 0);
   const code = String(b.promo || '').trim().toUpperCase(), pct = promos(env)[code] || 0;
@@ -161,10 +168,17 @@ async function checkout(req, env, cors) {
     if (l.desc) f.set(`line_items[${i}][price_data][product_data][description]`, l.desc.slice(0, 300));
   });
   if (pct) f.set('discounts[0][coupon]', await coupon(env, code, pct));
-  const md = { order: id, site, day: String(pick.day), slot: pick.slot, name, tel, promo: pct ? code : '', gift: gift ? '1' : '' };
+  // Frais de livraison en « shipping » : le code promo ne s'applique pas dessus
+  if (deliv) {
+    f.set('shipping_options[0][shipping_rate_data][type]', 'fixed_amount');
+    f.set('shipping_options[0][shipping_rate_data][display_name]', 'Livraison à domicile');
+    f.set('shipping_options[0][shipping_rate_data][fixed_amount][amount]', String(delivCents));
+    f.set('shipping_options[0][shipping_rate_data][fixed_amount][currency]', 'eur');
+  }
+  const md = { order: id, site, mode: deliv ? 'livraison' : 'retrait', day: String(pick.day), slot: pick.slot, name, tel, promo: pct ? code : '', gift: gift ? '1' : '', address: addr, note };
   for (const [k, v] of Object.entries(md)) { f.set(`metadata[${k}]`, v); f.set(`payment_intent_data[metadata][${k}]`, v); }
   f.set('payment_intent_data[description]', `${S.label} · Noël · ${id}`);
-  f.set('custom_text[submit][message]', `Retrait le ${pick.day} décembre, ${pick.slot.replace(' – ', ' à ')}, ${S.place}.`);
+  f.set('custom_text[submit][message]', deliv ? `Livraison le ${pick.day} décembre, entre ${pick.slot.replace(' – ', ' et ')}, au ${addr}.` : `Retrait le ${pick.day} décembre, ${pick.slot.replace(' – ', ' à ')}, ${S.place}.`);
 
   // Moyens de paiement : carte (Apple Pay et Google Pay passent par la carte), Link et PayPal. Rien d'autre (pas de Klarna, Amazon Pay…).
   // Variable PAY_METHODS pour changer la liste ; si PayPal n'est pas encore activé dans Stripe, on retombe sur carte + Link.
@@ -181,7 +195,8 @@ async function checkout(req, env, cors) {
   }
   await sb(env, 'noel_orders', { method: 'POST', prefer: 'return=minimal', body: {
     id, site, client_slug: S.slug, status: 'pending', lines: lines.map(({ cents, ...l }) => ({ ...l, cents })),
-    subtotal_cents: subtotal, discount_cents: discount, total_cents: subtotal - discount, promo: pct ? code : null, gift,
+    subtotal_cents: subtotal, discount_cents: discount, delivery_cents: delivCents, total_cents: subtotal - discount + delivCents, promo: pct ? code : null, gift,
+    address: deliv ? (note ? `${addr} · ${note}` : addr) : null,
     pickup_day: String(pick.day), pickup_slot: pick.slot, name, tel, email: mail || null,
     stripe_session: sess.id, livemode: !!sess.livemode,
   } });
@@ -191,7 +206,7 @@ async function checkout(req, env, cors) {
 async function order(url, env, cors) {
   const s = String(url.searchParams.get('session_id') || '');
   if (!/^cs_[A-Za-z0-9_]{10,200}$/.test(s)) return json({ error: 'Session invalide' }, 400, cors);
-  let [o] = await sb(env, `noel_orders?stripe_session=eq.${enc(s)}&select=id,site,status,lines,subtotal_cents,discount_cents,total_cents,promo,gift,pickup_day,pickup_slot,name`) || [];
+  let [o] = await sb(env, `noel_orders?stripe_session=eq.${enc(s)}&select=id,site,status,lines,subtotal_cents,discount_cents,delivery_cents,total_cents,address,promo,gift,pickup_day,pickup_slot,name`) || [];
   if (!o) return json({ error: 'Commande introuvable' }, 404, cors);
   // Le webhook peut arriver une seconde après le retour du client : on demande à Stripe directement.
   if (o.status === 'pending' && env.STRIPE_SECRET_KEY) {
@@ -225,10 +240,12 @@ async function markPaid(env, sess) {
 async function mails(env, o) {
   if (!env.BREVO_API_KEY) return;
   const S = SITES[o.site], e = c => (c / 100).toLocaleString('fr-FR', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
-  const when = `jeudi ${o.pickup_day} décembre, ${o.pickup_slot.replace(' – ', ' à ')}`;
+  const deliv = (o.delivery_cents || 0) > 0;
+  const when = deliv ? `jeudi ${o.pickup_day} décembre, entre ${o.pickup_slot.replace(' – ', ' et ')}` : `jeudi ${o.pickup_day} décembre, ${o.pickup_slot.replace(' – ', ' à ')}`;
   const rows = o.lines.map(l => `<tr><td style="padding:6px 0">${l.qty > 1 ? l.qty + ' × ' : ''}<b>${esc(l.name)}</b><br><span style="color:#6b7280;font-size:13px">${esc(l.desc)}</span></td><td style="padding:6px 0;text-align:right;white-space:nowrap">${e(l.cents * l.qty)}</td></tr>`).join('')
     + (o.gift ? `<tr><td style="padding:6px 0"><b>Six huîtres n°3</b></td><td style="text-align:right">Offertes</td></tr>` : '')
     + (o.discount_cents ? `<tr><td style="padding:6px 0">Code ${esc(o.promo)}</td><td style="text-align:right">−${e(o.discount_cents)}</td></tr>` : '')
+    + (deliv ? `<tr><td style="padding:6px 0">Livraison à domicile</td><td style="text-align:right">${e(o.delivery_cents)}</td></tr>` : '')
     + `<tr><td style="padding:10px 0 0;border-top:1px solid #e5dccb"><b>Payé</b></td><td style="padding:10px 0 0;border-top:1px solid #e5dccb;text-align:right"><b>${e(o.amount_paid_cents ?? o.total_cents)}</b></td></tr>`;
   const table = `<table style="width:100%;border-collapse:collapse;font-size:15px">${rows}</table>`;
   const wrap = inner => `<div style="background:#F6F1E7;padding:28px 16px;font-family:Inter,Arial,sans-serif;color:#0D255C"><div style="max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px">${inner}</div></div>`;
@@ -239,12 +256,12 @@ async function mails(env, o) {
   if (o.email) jobs.push(send(o.email, `Votre commande de Noël ${o.id}`, wrap(
     `<p style="font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#D09D39;margin:0 0 6px">Commande ${o.id}</p>
      <h1 style="font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:26px;margin:0 0 12px">Merci, ${esc(String(o.name).split(' ')[0])}.</h1>
-     <p style="margin:0 0 18px">Votre commande vous attend <b>${when}</b>, ${S.place}. Donnez simplement votre nom sur place.</p>${table}
+     <p style="margin:0 0 18px">${deliv ? `Votre commande sera livrée <b>${when}</b>, au ${esc(o.address)}.` : `Votre commande vous attend <b>${when}</b>, ${S.place}. Donnez simplement votre nom sur place.`}</p>${table}
      <p style="font-size:13px;color:#6b7280;margin:18px 0 0">${o.site === 'surzur' ? 'Huîtres fermées, à emporter.' : ''} Une question ? Répondez à cet email.</p>`), env['NOTIFY_' + o.site.toUpperCase()]));
   const shop = env['NOTIFY_' + o.site.toUpperCase()];
-  if (shop) jobs.push(send(shop, `Noël · ${o.pickup_day}/12 ${o.pickup_slot} · ${o.name} · ${e(o.amount_paid_cents ?? o.total_cents)}`, wrap(
+  if (shop) jobs.push(send(shop, `Noël${deliv ? ' · LIVRAISON' : ''} · ${o.pickup_day}/12 ${o.pickup_slot} · ${o.name} · ${e(o.amount_paid_cents ?? o.total_cents)}`, wrap(
     `<h1 style="font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:22px;margin:0 0 10px">Nouvelle commande ${o.id}</h1>
-     <p style="margin:0 0 16px"><b>${esc(o.name)}</b> · ${esc(o.tel)}${o.email ? ' · ' + esc(o.email) : ''}<br>Retrait ${when}</p>${table}`), o.email));
+     <p style="margin:0 0 16px"><b>${esc(o.name)}</b> · ${esc(o.tel)}${o.email ? ' · ' + esc(o.email) : ''}<br>${deliv ? `<b>Livraison</b> ${when}<br>${esc(o.address)}` : `Retrait ${when}`}</p>${table}`), o.email));
   await Promise.all(jobs);
 }
 

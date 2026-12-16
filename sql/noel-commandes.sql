@@ -33,3 +33,7 @@ create policy noel_orders_admin on public.noel_orders for select to authenticate
 -- Droits : sur ce projet, les nouvelles tables n'ont aucun droit par défaut (sans ça, le worker reçoit 403).
 grant select, insert, update on public.noel_orders to service_role;
 grant select on public.noel_orders to authenticated;
+
+-- Livraison à domicile (Paris, forfait 20 €)
+alter table public.noel_orders add column if not exists delivery_cents integer not null default 0;
+alter table public.noel_orders add column if not exists address text;

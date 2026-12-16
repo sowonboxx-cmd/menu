@@ -197,6 +197,7 @@ body[data-add] .card .buy .price{margin-right:0}
 .fld label,.fld .lb{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .fld input{font:inherit;font-size:15px;border:0;border-radius:12px;background:var(--paper);padding:12px 14px;color:var(--ink)}
 .pills{display:flex;flex-wrap:wrap;gap:6px}
+.fld.two{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px}.fld.two>div{display:flex;flex-direction:column;gap:6px}
 .pills button:disabled{opacity:.4;cursor:not-allowed;text-decoration:line-through}
 .fld .dl{margin:8px 0 0;font-size:13px;color:var(--muted,#6b7590)}
 
@@ -1024,11 +1025,15 @@ function bindPromo(){$('pApply').onclick=()=>{if(promo){promo=null;renderDrawer(
 function renderDrawer(){
   const body=$('dBody'),foot=$('dFoot'),s=sub(),gift=s>=GIFT_AT;
   if(step==='pickup'){
-    $('dTitle').textContent='Retrait';if(pick.day&&dayClosed(pick.day))pick.day=null;
+    $('dTitle').textContent=pick.mode==='livraison'?'Livraison':'Retrait';if(pick.day&&dayClosed(pick.day))pick.day=null;
     const days=[['24','Jeudi 24 décembre'],['31','Jeudi 31 décembre']];
     const slots=['10 h – 12 h','12 h – 14 h','14 h – 16 h','16 h – 18 h'];
     body.innerHTML=`<button class="back" id="bk">Retour à la bourriche</button>
-      <div class="fld"><span class="lb">Jour de retrait</span><div class="pills">${days.map(d=>{const off=dayClosed(d[0]);return `<button data-day="${d[0]}" aria-pressed="${!off&&pick.day===d[0]}" ${off?'disabled':''}>${d[1]}${off?' · commandes closes':''}</button>`}).join('')}</div><p class="dl">${dayNote()}</p></div>
+      <div class="fld"><span class="lb">Retrait ou livraison</span><div class="pills mode"><button data-mode="retrait" aria-pressed="${pick.mode!=='livraison'}">Retrait au 8 rue Biot</button><button data-mode="livraison" aria-pressed="${pick.mode==='livraison'}">Livraison à domicile · ${eur(DELIV)}</button></div></div>
+      ${pick.mode==='livraison'?`<div class="fld"><label for="fAddr">Adresse de livraison</label><input id="fAddr" autocomplete="street-address" placeholder="12 rue de Lévis" value="${(pick.addr||'').replace(/"/g,'&quot;')}"></div>
+      <div class="fld two"><div><label for="fZip">Code postal</label><input id="fZip" inputmode="numeric" autocomplete="postal-code" placeholder="75017" value="${pick.zip||''}"></div><div><label for="fCity">Ville</label><input id="fCity" autocomplete="address-level2" placeholder="Paris" value="${(pick.city||'').replace(/"/g,'&quot;')}"></div></div>
+      <div class="fld"><label for="fNote">Étage, code, interphone</label><input id="fNote" autocomplete="off" placeholder="3e étage, code 1234B" value="${(pick.note||'').replace(/"/g,'&quot;')}"></div>`:''}
+      <div class="fld"><span class="lb">${pick.mode==='livraison'?'Jour de livraison':'Jour de retrait'}</span><div class="pills">${days.map(d=>{const off=dayClosed(d[0]);return `<button data-day="${d[0]}" aria-pressed="${!off&&pick.day===d[0]}" ${off?'disabled':''}>${d[1]}${off?' · commandes closes':''}</button>`}).join('')}</div><p class="dl">${dayNote()}</p></div>
       <div class="fld"><span class="lb">Créneau</span><div class="pills">${slots.map(t=>`<button data-slot="${t}" aria-pressed="${pick.slot===t}">${t}</button>`).join('')}</div></div>
       <div class="fld"><label for="fName">Nom pour la commande</label><input id="fName" autocomplete="name" placeholder="Marie Le Goff" value="${pick.name||''}"></div>
       <div class="fld"><label for="fTel">Téléphone</label><input id="fTel" type="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${pick.tel||''}"></div>
@@ -1037,10 +1042,13 @@ function renderDrawer(){
     $('bk').onclick=()=>{step='cart';renderDrawer();};
     body.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{if(dayClosed(b.dataset.day))return;pick.day=b.dataset.day;renderDrawer();});
     body.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{pick.slot=b.dataset.slot;renderDrawer();});
-    const dd=disc(s),pt=s-dd;
-    foot.innerHTML=`${dd?`<div class="tot sm"><span>Code ${promo}</span><b class="tab">−${eur(dd)}</b></div>`:''}<div class="tot"><span>Total</span><b class="tab">${eur(pt)}</b></div><button class="cta wide" id="pay">Payer ${eur(pt)}</button><p class="small">Paiement sécurisé par Stripe</p>`;
-    const check=()=>{$('pay').disabled=!(pick.day&&pick.slot&&(pick.name||'').trim().length>1&&(pick.tel||'').replace(/\D/g,'').length>=9);};
+    body.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{pick.mode=b.dataset.mode;renderDrawer();});
+    const dd=disc(s),pt=s-dd+fee();
+    foot.innerHTML=`${dd?`<div class="tot sm"><span>Code ${promo}</span><b class="tab">−${eur(dd)}</b></div>`:''}${fee()?`<div class="tot sm"><span>Livraison à domicile</span><b class="tab">${eur(fee())}</b></div>`:''}<div class="tot"><span>Total</span><b class="tab">${eur(pt)}</b></div><button class="cta wide" id="pay">Payer ${eur(pt)}</button><p class="small">Paiement sécurisé par Stripe</p>`;
+    const addrOk=()=>pick.mode!=='livraison'||((pick.addr||'').trim().length>4&&/^\d{5}$/.test((pick.zip||'').trim())&&(pick.city||'').trim().length>1);
+    const check=()=>{$('pay').disabled=!(pick.day&&pick.slot&&(pick.name||'').trim().length>1&&(pick.tel||'').replace(/\D/g,'').length>=9&&addrOk());};
     ['fName','fTel','fMail'].forEach((id,i)=>$(id).oninput=e=>{pick[['name','tel','mail'][i]]=e.target.value;check();});
+    [['fAddr','addr'],['fZip','zip'],['fCity','city'],['fNote','note']].forEach(([id,k])=>{if($(id))$(id).oninput=e=>{pick[k]=e.target.value;check();};});
     check();$('pay').onclick=pay;return;
   }
   if(step==='extras'){
@@ -1080,13 +1088,15 @@ const CHECKOUT_URL='https://paiement.beltab.app';
 const SIMU=/preview|localhost|127\.0\.0\.1/.test(location.hostname);
 function payErr(m){const b=$('pay');if(!b)return;b.disabled=false;b.textContent='Payer '+eur(sub()-disc(sub()));toast(m||'Le paiement n’a pas pu démarrer. Réessayez.');}
 // Dates limites de commande (heure de Paris). Après la date, le jour est grisé.
+const DELIV=20; // livraison à domicile : forfait
+const fee=()=>pick.mode==='livraison'?DELIV:0;
 const DEADLINES={'24':['2026-12-22T23:59:59+01:00','mardi 22 décembre au soir'],'31':['2026-12-28T23:59:59+01:00','lundi 28 décembre au soir']};
 const dayClosed=d=>DEADLINES[d]?Date.now()>Date.parse(DEADLINES[d][0]):false;
 function dayNote(){return Object.keys(DEADLINES).filter(d=>!dayClosed(d)).map(d=>`Pour le ${d} décembre, commandez avant le ${DEADLINES[d][1]}.`).join(' ')||'Les commandes de Noël sont closes.';}
 function pay(){
   const b=$('pay');b.disabled=true;b.textContent='Redirection vers le paiement…';
   const s=sub(),dd=disc(s);
-  const simulate=()=>setTimeout(()=>{const o=({id:'DRV-'+pick.day+'12-'+String(Math.floor(1000+Math.random()*9000)),lines:cart.map(l=>({qty:l.qty,name:l.name,cents:Math.round(l.price*100)})),gift:s>=GIFT_AT,promo,discount_cents:Math.round(dd*100),paid:Math.round((s-dd)*100),day:pick.day,slot:pick.slot,first:(pick.name||'').trim().split(' ')[0]});clearCart();done(o);},900);
+  const simulate=()=>setTimeout(()=>{const o=({id:'DRV-'+pick.day+'12-'+String(Math.floor(1000+Math.random()*9000)),lines:cart.map(l=>({qty:l.qty,name:l.name,cents:Math.round(l.price*100)})),gift:s>=GIFT_AT,promo,discount_cents:Math.round(dd*100),delivery:Math.round(fee()*100),addr:pick.mode==='livraison'?[pick.addr,(pick.zip||'')+' '+(pick.city||'')].join(', '):'',paid:Math.round((s-dd+fee())*100),day:pick.day,slot:pick.slot,first:(pick.name||'').trim().split(' ')[0]});clearCart();done(o);},900);
   try{sessionStorage.setItem('drv-noel-pick',JSON.stringify({pick,promo}))}catch(e){}
   fetch(CHECKOUT_URL+'/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({site:'paris',path:location.pathname,promo,pick,lines:cart.map(l=>({ref:l.ref,qty:l.qty}))})})
     .then(r=>r.json().catch(()=>({})).then(j=>{if(r.ok&&j.url){location.href=j.url;return;}if(SIMU&&(r.status===503||r.status===404))return simulate();payErr(j.error);}))
@@ -1102,7 +1112,7 @@ function retourStripe(){
   step='done';$('dTitle').textContent='Paiement en cours…';$('dBody').innerHTML='<div class="done"><p>Un instant, on vérifie votre paiement.</p></div>';$('dFoot').innerHTML='';
   $('drawer').classList.add('open');$('scrim').classList.add('open');$('drawer').setAttribute('aria-hidden','false');
   const ask=(n)=>fetch(CHECKOUT_URL+'/order?session_id='+encodeURIComponent(sid)).then(r=>r.json()).then(o=>{
-    if(o.status==='paid'){clearCart();done({id:o.id,lines:o.lines,gift:o.gift,promo:o.promo,discount_cents:o.discount_cents,paid:o.total_cents,day:o.pickup_day,slot:o.pickup_slot,first:o.first});}
+    if(o.status==='paid'){clearCart();done({id:o.id,lines:o.lines,gift:o.gift,promo:o.promo,discount_cents:o.discount_cents,delivery:o.delivery_cents||0,addr:o.address||'',paid:o.total_cents,day:o.pickup_day,slot:o.pickup_slot,first:o.first});}
     else if(n<4)setTimeout(()=>ask(n+1),1500);
     else{$('dTitle').textContent='Paiement en attente';$('dBody').innerHTML='<div class="done"><p>Nous n’avons pas encore la confirmation de Stripe. Si vous avez été débité, la confirmation arrive par email dans quelques minutes.</p></div>';}
   }).catch(()=>n<4?setTimeout(()=>ask(n+1),1500):null);
@@ -1111,11 +1121,11 @@ function retourStripe(){
 const ec=c=>eur(c/100);
 function done(o){
   step='done';$('dTitle').textContent='Commande confirmée';
-  const lines=o.lines.map(l=>`<div><span>${l.qty>1?l.qty+' × ':''}${l.name}</span><b class="tab">${ec(l.cents*l.qty)}</b></div>`).join('')+(o.gift?'<div><span>Six huîtres n°3</span><b>Offertes</b></div>':'')+(o.discount_cents?`<div><span>Code ${o.promo}</span><b class="tab">−${ec(o.discount_cents)}</b></div>`:'');
+  const lines=o.lines.map(l=>`<div><span>${l.qty>1?l.qty+' × ':''}${l.name}</span><b class="tab">${ec(l.cents*l.qty)}</b></div>`).join('')+(o.gift?'<div><span>Six huîtres n°3</span><b>Offertes</b></div>':'')+(o.discount_cents?`<div><span>Code ${o.promo}</span><b class="tab">−${ec(o.discount_cents)}</b></div>`:'')+(o.delivery?`<div><span>Livraison à domicile</span><b class="tab">${ec(o.delivery)}</b></div>`:'');
   $('dBody').innerHTML=`<div class="done"><img src="${LOGO_TEXTE}" alt="Drevici Oyster Paris"><div class="eyebrow tab">Commande ${o.id}</div><h3>Merci, ${o.first}.</h3>
-    <p>Votre plateau vous attend jeudi ${o.day} décembre, ${o.slot.replace(' – ',' à ')}, au 8 rue Biot.</p>
+    <p>${o.delivery?`Votre plateau sera livré jeudi ${o.day} décembre, entre ${o.slot.replace(' – ',' et ')}, au ${o.addr}.`:`Votre plateau vous attend jeudi ${o.day} décembre, ${o.slot.replace(' – ',' à ')}, au 8 rue Biot.`}</p>
     <div class="recap">${lines}<div style="margin-top:6px;padding-top:8px;box-shadow:inset 0 1px 0 var(--paper-2)"><span>Payé</span><b class="tab">${ec(o.paid)}</b></div></div>
-    <p class="small">Le reçu part par email. Donnez simplement votre nom au comptoir.</p></div>`;
+    <p class="small">Le reçu part par email. ${o.delivery?'Nous vous appelons si besoin avant de passer.':'Donnez simplement votre nom au comptoir.'}</p></div>`;
   $('dFoot').innerHTML=`<button class="cta wide" id="fin">Retour aux plateaux</button>`;
   $('fin').onclick=()=>{step='cart';render();closeDrawer();};
 }
