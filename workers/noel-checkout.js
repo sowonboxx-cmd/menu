@@ -137,6 +137,7 @@ async function checkout(req, env, cors) {
   const deliv = site === 'paris' && pick.mode === 'livraison';
   const addr = deliv ? [pick.addr, `${pick.zip || ''} ${pick.city || ''}`].map(x => String(x || '').trim()).join(', ').slice(0, 200) : '';
   const note = deliv ? [String(pick.note || '').trim().slice(0, 120), String(pick.info || '').trim().slice(0, 300)].filter(Boolean).join(' · ') : '';
+  if (deliv && !/^75(0(0[1-9]|1\d|20)|116)$/.test(String(pick.zip || '').trim())) return json({ error: 'Nous livrons uniquement dans Paris (75001 à 75020).' }, 400, cors);
   if (deliv && (String(pick.addr || '').trim().length < 5 || !/^\d{5}$/.test(String(pick.zip || '').trim()) || String(pick.city || '').trim().length < 2)) return json({ error: 'Adresse de livraison incomplète' }, 400, cors);
   const delivCents = deliv ? DELIVERY * 100 : 0;
 
