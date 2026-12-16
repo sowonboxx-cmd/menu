@@ -622,6 +622,12 @@ html,body{touch-action:manipulation}
   #xIntro .iwm{width:min(290px,76vw);height:auto;display:block;margin-top:22px;opacity:0;transform:translateY(8px);transform-origin:0 0;animation:xrise .7s cubic-bezier(.2,.8,.2,1) .4s forwards}
   #xIntro .ilb{font:italic 400 26px/1 var(--f-title);color:var(--gold);margin-top:16px;opacity:0;transform-origin:0 0;white-space:nowrap;animation:xfade .6s ease .85s forwards}
   #xTuto{display:block;position:fixed;inset:0;z-index:55;pointer-events:none}
+  #mrail{position:relative}.mbar .mrow{position:relative}
+  .xt-ring{position:absolute;inset:-6px;border-radius:50%;border:3px solid var(--gold);opacity:0;pointer-events:none;z-index:3;background:radial-gradient(closest-side,rgba(208,157,57,0) 70%,rgba(208,157,57,.28) 88%,rgba(208,157,57,0) 100%)}
+  .xt-pill{position:absolute;border-radius:999px;border:3px solid var(--gold);opacity:0;pointer-events:none;background:rgba(208,157,57,.12)}
+  .xt-tip{position:absolute;left:50%;top:-52px;transform:translateX(-50%);background:var(--ink);color:#fff;font:600 17px/1 var(--f-text);letter-spacing:-.01em;padding:11px 18px;border-radius:999px;white-space:nowrap;opacity:0;pointer-events:none;z-index:5}
+  .xt-tip::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:var(--ink)}
+  .xt-tip b{color:var(--gold)}
   #xTuto .ring{position:fixed;border-radius:50%;border:3px solid var(--gold);opacity:0;background:radial-gradient(closest-side,rgba(208,157,57,0) 70%,rgba(208,157,57,.28) 88%,rgba(208,157,57,0) 100%)}
   #xTuto .pill{position:fixed;border-radius:999px;border:3px solid var(--gold);opacity:0;background:rgba(208,157,57,.12)}
   #xTuto .tip{position:fixed;transform:translateX(-50%);background:var(--ink);color:#fff;font:600 17px/1 var(--f-text);letter-spacing:-.01em;padding:11px 18px;border-radius:999px;white-space:nowrap;opacity:0}
@@ -1198,25 +1204,24 @@ mq.addEventListener('change',snowOn);
 
 // Tutoriel : « Choisissez. » sur les 4 plateaux, puis « Commandez. » sur le bouton
 let tAnims=[],tBox=null;
-function stopTuto(){tAnims.forEach(a=>a.cancel());tAnims=[];if(tBox){tBox.remove();tBox=null}
+function stopTuto(){tAnims.forEach(a=>a.cancel());tAnims=[];document.querySelectorAll('.xt-el').forEach(e=>e.remove());if(tBox){if(tBox.remove)tBox.remove();tBox=null}
   removeEventListener('scroll',stopTuto);document.removeEventListener('pointerdown',stopTuto,true);}
 function tuto(){
   if(RM||!mob())return;
   const ths=[...document.querySelectorAll('#mrail .th')].filter(e=>e.offsetParent);
-  const btn=document.getElementById('mCta');
-  if(ths.length<2||!btn||!btn.offsetParent)return;
-  tBox=document.createElement('div');tBox.id='xTuto';tBox.setAttribute('aria-hidden','true');
-  const rs=ths.map(e=>e.getBoundingClientRect()),cb=btn.getBoundingClientRect();
-  const rings=rs.map(r=>{const d=r.width+12;return `<i class="ring" style="left:${r.left+r.width/2-d/2}px;top:${r.top+r.height/2-d/2}px;width:${d}px;height:${d}px"></i>`}).join('');
-  const midX=(rs[0].left+rs[rs.length-1].right)/2;
-  tBox.innerHTML=rings+`<i class="pill" style="left:${cb.left-6}px;top:${cb.top-6}px;width:${cb.width+12}px;height:${cb.height+12}px"></i>`
-    +`<div class="tip" style="left:${midX}px;top:${rs[0].top-52}px">Choisissez<b>.</b></div>`
-    +`<div class="tip" style="left:${cb.left+cb.width/2}px;top:${cb.top-56}px">Commandez<b>.</b></div>`;
-  document.body.appendChild(tBox);
-  const [tip1,tip2]=tBox.querySelectorAll('.tip'),pill=tBox.querySelector('.pill'),E='cubic-bezier(.3,1.4,.5,1)',P=(el,k,o)=>tAnims.push(el.animate(k,o));
+  const btn=document.getElementById('mCta'),rail=document.getElementById('mrail'),row=btn&&btn.parentElement;
+  if(ths.length<2||!btn||!btn.offsetParent||!rail||!row)return;
+  // Les anneaux et les bulles sont accrochés aux vrais éléments : ils restent centrés même si la page bouge
+  const mk=(parent,cls,html)=>{const e=document.createElement(cls==='xt-tip'?'div':'i');e.className='xt-el '+cls;e.setAttribute('aria-hidden','true');if(html)e.innerHTML=html;parent.appendChild(e);return e};
+  const rings=ths.map(th=>mk(th,'xt-ring'));
+  const tip1=mk(rail,'xt-tip','Choisissez<b>.</b>');
+  const pill=mk(row,'xt-pill');pill.style.left=(btn.offsetLeft-6)+'px';pill.style.top=(btn.offsetTop-6)+'px';pill.style.width=(btn.offsetWidth+12)+'px';pill.style.height=(btn.offsetHeight+12)+'px';
+  const tip2=mk(row,'xt-tip','Commandez<b>.</b>');tip2.style.left=(btn.offsetLeft+btn.offsetWidth/2)+'px';tip2.style.top=(btn.offsetTop-56)+'px';
+  tBox=true;
+  const E='cubic-bezier(.3,1.4,.5,1)',P=(el,k,o)=>tAnims.push(el.animate(k,o));
   const bub=[{opacity:0,transform:'translate(-50%,10px) scale(.96)'},{opacity:1,transform:'translate(-50%,0) scale(1)',offset:.14},{opacity:1,transform:'translate(-50%,0) scale(1)',offset:.86},{opacity:0,transform:'translate(-50%,-6px) scale(.98)'}];
   P(tip1,bub,{duration:2500,delay:150,easing:'ease-out',fill:'both'});
-  tBox.querySelectorAll('.ring').forEach((r,i)=>{
+  rings.forEach((r,i)=>{
     P(r,[{opacity:0,transform:'scale(.8)'},{opacity:1,transform:'scale(1.12)',offset:.5},{opacity:.35,transform:'scale(1)'}],{duration:480,delay:400+i*240,easing:E,fill:'both'});
     P(r,[{opacity:.35,transform:'scale(1)'},{opacity:1,transform:'scale(1.1)',offset:.35},{opacity:1,transform:'scale(1.04)',offset:.6},{opacity:0,transform:'scale(1.18)'}],{duration:1000,delay:1650,easing:'ease-out',fill:'forwards'});
   });
