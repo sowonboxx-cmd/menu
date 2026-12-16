@@ -104,6 +104,14 @@ body[data-add] .card .buy .price{margin-right:0}
 
 /* plate */
 .plate-col{min-width:0;display:flex;flex-direction:column;align-items:center}
+.dtog{display:none}
+@media (min-width:761px){
+  .dtog{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:8px 16px;border-radius:999px;background:var(--white);color:var(--navy);font-size:14px;font-weight:600}
+  .dtog::after{content:"›";color:var(--gold);font-size:17px;line-height:1}
+  .dtog[hidden]{display:none}
+  #plate #overlay{transition:opacity .3s}
+  #plate.nodet #overlay{opacity:0}
+}
 .plate{width:100%;max-width:1080px;display:block;overflow:visible}
 .plate.enter .co{animation:coIn 1.3s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(.9s + var(--i) * .25s);transform-box:view-box}
 .plate.enter .co{}
@@ -607,6 +615,7 @@ html,body{touch-action:manipulation}
 }
 /* ---- Noël mobile : bandeau bleu nuit, intro, neige, tutoriel ---- */
 .xlock,.hgar,#xIntro,#xSnow,#xTuto{display:none}
+}
 @media (max-width:760px){
   body::before{background:var(--ink)}
   .top{background:var(--ink);padding-block:14px}
@@ -704,6 +713,7 @@ html,body{touch-action:manipulation}
         <image id="imgLit" x="0" y="0" width="700" height="700" mask="url(#mLit)"/>
         <g id="overlay"></g>
       </svg>
+      <button class="dtog" id="dTog" type="button">Masquer le détail</button>
       <div class="extra" id="extra"></div><div id="mleg"></div><div class="mdots" id="mdots"></div><div id="mrail"></div><div id="mpeek"></div><button class="mdown" id="mdown" aria-label="Voir la suite"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="hint" id="hint"></div>
     </div>
@@ -966,7 +976,7 @@ addEventListener('resize',()=>{try{fitTitle()}catch(e){}});
 function renderMnav(){const n=$('mnav');if(!n)return;const names=PLATEAUX.map(p=>[p.name,p.pers.replace('Pour ','')+' · '+eur(p.price)]).concat([['Composer le vôtre','Sur mesure']]);const c=names[view];n.innerHTML=`<button id="mPrev" aria-label="Plateau précédent">‹</button><div class="mt"><b>${c[0]}</b><span>${c[1]}</span></div><button id="mNext" aria-label="Plateau suivant">›</button>`;$('mPrev').onclick=()=>go(view-1);$('mNext').onclick=()=>go(view+1);$('mdots').innerHTML=names.map((_,i)=>`<i class="${i===view?'on':''}"></i>`).join('');}
 const NOMS={a:['Escale','Large','Réveillon','Sur-mesure'],b:['Marée','Hauturier','Réveillon','Atelier'],c:['Écume','Traversée','Réveillon','Signature']};
 function mName(i){if(document.body.dataset.sel!=='6'||!mob())return null;const ns=NOMS[(location.hash.match(/n([abc])/)||[,'c'])[1]];return ns[i];}
-function renderPeek(){const k=$('mpeek');if(!k)return;const p=view<COMPOSE?PLATEAUX[view]:{pers:'Sur mesure',sub:'Composez votre plateau'};const det=document.body.dataset.pk==='3'&&view<COMPOSE;k.innerHTML=`<span class="e">${p.pers.replace('Pour ','')}</span>${document.body.dataset.pk==='3'?'<i>·</i>':''}<span class="s">${p.sub.replace(' homard entier',' homard')}</span>`+(det?`<span class="dt">${window.SHOWLAB?'Masquer':'Détail'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`:'');k.classList.toggle('btn',det);if(det){k.setAttribute('role','button');k.tabIndex=0;k.setAttribute('aria-label',window.SHOWLAB?'Masquer le détail du plateau':'Voir le détail du plateau');k.onclick=()=>{window.SHOWLAB=!window.SHOWLAB;document.body.classList.toggle('showlab',!!window.SHOWLAB);renderPeek();};}else{k.removeAttribute('role');k.onclick=null;}k.classList.remove('tight');requestAnimationFrame(()=>{if(k.scrollWidth>k.clientWidth+1)k.classList.add('tight');});}
+function renderPeek(){{const t=$('dTog'),pl=$('plate');if(t&&pl){const c=view>=COMPOSE;t.hidden=c;if(c)pl.classList.remove('nodet');t.textContent=pl.classList.contains('nodet')?'Afficher le détail':'Masquer le détail';}}const k=$('mpeek');if(!k)return;const p=view<COMPOSE?PLATEAUX[view]:{pers:'Sur mesure',sub:'Composez votre plateau'};const det=document.body.dataset.pk==='3'&&view<COMPOSE;k.innerHTML=`<span class="e">${p.pers.replace('Pour ','')}</span>${document.body.dataset.pk==='3'?'<i>·</i>':''}<span class="s">${p.sub.replace(' homard entier',' homard')}</span>`+(det?`<span class="dt">${window.SHOWLAB?'Masquer':'Détail'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`:'');k.classList.toggle('btn',det);if(det){k.setAttribute('role','button');k.tabIndex=0;k.setAttribute('aria-label',window.SHOWLAB?'Masquer le détail du plateau':'Voir le détail du plateau');k.onclick=()=>{window.SHOWLAB=!window.SHOWLAB;document.body.classList.toggle('showlab',!!window.SHOWLAB);renderPeek();};}else{k.removeAttribute('role');k.onclick=null;}k.classList.remove('tight');requestAnimationFrame(()=>{if(k.scrollWidth>k.clientWidth+1)k.classList.add('tight');});}
 function openSheet(k){const it=ITEMS[k],sh=$('sheet');window.SHK=k;
   const draw=()=>{const q=comp[k]||0;$('sheetIn').innerHTML=`<div class="shh"><div><div class="shn">${it.name}</div><div class="shu">${it.unit} · ${eur(it.price)}</div></div><div class="shq tab">${q?eur(q*it.price):''}</div></div>
     <div class="shs"><button id="shM" aria-label="Retirer" ${q?'':'disabled'}>−</button><div class="shc"><b class="tab">${q}</b><span>${q?it.full(q):'Pas dans le plateau'}</span></div><button id="shP" aria-label="Ajouter">+</button></div>
@@ -1137,6 +1147,7 @@ function closeDrawer(){$('drawer').classList.remove('open');$('scrim').classList
 $('cartBtn').onclick=openDrawer;$('dClose').onclick=closeDrawer;$('scrim').onclick=closeDrawer;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});
 // Toucher le plateau affiche ou masque le détail (mobile, plateaux tout faits)
+{const dt=()=>{if(mob()||view>=COMPOSE)return;$('plate').classList.toggle('nodet');renderPeek();};$('dTog').onclick=dt;$('plate').addEventListener('click',e=>{if(!mob()&&!e.target.closest('.hit'))dt();});}
 $('plate').addEventListener('click',()=>{if(!mob()||view>=COMPOSE||document.body.dataset.pk!=='3')return;window.SHOWLAB=!window.SHOWLAB;document.body.classList.toggle('showlab',!!window.SHOWLAB);renderPeek();});
 let tx0=null;$('plate').addEventListener('touchstart',e=>{tx0=e.touches[0].clientX;},{passive:true});$('plate').addEventListener('touchend',e=>{if(tx0==null)return;const d=e.changedTouches[0].clientX-tx0;tx0=null;if(Math.abs(d)>50)go(view+(d<0?1:-1));},{passive:true});
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
