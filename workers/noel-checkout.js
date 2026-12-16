@@ -13,13 +13,12 @@
 const ITEMS = { // Paris, plateau composé : prix par portion
   huitres:   { price: 14, full: n => `${n * 6} huîtres n°3` },
   gambas:    { price: 12, full: n => `${n * 6} gambas` },
-  crevettes: { price: 10, full: n => `${n * 200} g de crevettes` },
   langou:    { price: 18, full: n => `${n * 4} langoustines` },
   tourteau:  { price: 29, full: n => n > 1 ? `${n} tourteaux` : '1 tourteau' },
   homard:    { price: 70, full: n => n > 1 ? `${n} homards` : '1 homard' },
   bulots:    { price: 9,  full: n => `${n * 200} g de bulots` },
 };
-const ORDER = ['huitres', 'gambas', 'crevettes', 'langou', 'tourteau', 'homard', 'bulots'];
+const ORDER = ['huitres', 'gambas', 'langou', 'tourteau', 'homard', 'bulots'];
 const SAUCES = { mayo: 'mayonnaise maison', echalote: "vinaigre à l'échalote", algue: 'mayonnalgue' };
 const PLATEAUX = {
   escale:    { name: 'Plateau Écume',     price: 49, c: { huitres: 2, gambas: 1, bulots: 1 } },
