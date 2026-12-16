@@ -391,10 +391,14 @@ html,body{touch-action:manipulation}
   [data-pk="3"] #mpeek i{font-style:normal;color:var(--gold)}
   [data-pk="3"] #mpeek .dt{display:inline-flex;align-items:center;gap:2px;margin-left:4px;font:600 13px/1 var(--f-text);color:var(--gold);font-style:normal}
   [data-pk="3"] #mpeek .dt svg{width:14px;height:14px}
+  [data-pk="3"] #mpeek{align-items:center}
+  [data-pk="3"] #mpeek>*{line-height:1;display:inline-flex;align-items:center}
+  [data-pk="3"] #mpeek .s{position:relative;top:var(--sy,-1.5px)}
   [data-pk="3"] #mpeek.btn{cursor:pointer;-webkit-tap-highlight-color:transparent}
   [data-pk="3"] #mpeek.btn:active{transform:scale(.97)}
   [data-pk="3"] #mpeek.tight .dt{font-size:12px}
   .mleg.v3:empty{display:none}
+  [data-sel="6"] .stage.composing #mpeek{display:none}
   [data-sel="6"].noarrow .mdown{display:none}
   [data-sel="6"] .plate-col{padding-top:16px}
   [data-pk="1"] .info .sec.head h1{font-size:30px;margin:2px 0 2px}
@@ -933,7 +937,7 @@ addEventListener('resize',()=>{try{fitTitle()}catch(e){}});
 function renderMnav(){const n=$('mnav');if(!n)return;const names=PLATEAUX.map(p=>[p.name,p.pers.replace('Pour ','')+' · '+eur(p.price)]).concat([['Composer le vôtre','Sur mesure']]);const c=names[view];n.innerHTML=`<button id="mPrev" aria-label="Plateau précédent">‹</button><div class="mt"><b>${c[0]}</b><span>${c[1]}</span></div><button id="mNext" aria-label="Plateau suivant">›</button>`;$('mPrev').onclick=()=>go(view-1);$('mNext').onclick=()=>go(view+1);$('mdots').innerHTML=names.map((_,i)=>`<i class="${i===view?'on':''}"></i>`).join('');}
 const NOMS={a:['Escale','Large','Réveillon','Sur-mesure'],b:['Marée','Hauturier','Réveillon','Atelier'],c:['Écume','Traversée','Réveillon','Signature']};
 function mName(i){if(document.body.dataset.sel!=='6'||!mob())return null;const ns=NOMS[(location.hash.match(/n([abc])/)||[,'c'])[1]];return ns[i];}
-function renderPeek(){const k=$('mpeek');if(!k)return;const p=view<COMPOSE?PLATEAUX[view]:{pers:'Sur mesure',sub:'Composez votre plateau'};const det=document.body.dataset.pk==='3'&&view<COMPOSE;k.innerHTML=`<span class="e">${p.pers.replace('Pour ','')}</span>${document.body.dataset.pk==='3'?'<i>·</i>':''}<span class="s">${p.sub}</span>`+(det?`<span class="dt">${window.SHOWLAB?'Masquer':'Détail'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`:'');k.classList.toggle('btn',det);if(det){k.setAttribute('role','button');k.tabIndex=0;k.setAttribute('aria-label',window.SHOWLAB?'Masquer le détail du plateau':'Voir le détail du plateau');k.onclick=()=>{window.SHOWLAB=!window.SHOWLAB;document.body.classList.toggle('showlab',!!window.SHOWLAB);renderPeek();};}else{k.removeAttribute('role');k.onclick=null;}k.classList.remove('tight');requestAnimationFrame(()=>{if(k.scrollWidth>k.clientWidth+1)k.classList.add('tight');});}
+function renderPeek(){const k=$('mpeek');if(!k)return;const p=view<COMPOSE?PLATEAUX[view]:{pers:'Sur mesure',sub:'Composez votre plateau'};const det=document.body.dataset.pk==='3'&&view<COMPOSE;k.innerHTML=`<span class="e">${p.pers.replace('Pour ','')}</span>${document.body.dataset.pk==='3'?'<i>·</i>':''}<span class="s">${p.sub.replace(' homard entier',' homard')}</span>`+(det?`<span class="dt">${window.SHOWLAB?'Masquer':'Détail'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`:'');k.classList.toggle('btn',det);if(det){k.setAttribute('role','button');k.tabIndex=0;k.setAttribute('aria-label',window.SHOWLAB?'Masquer le détail du plateau':'Voir le détail du plateau');k.onclick=()=>{window.SHOWLAB=!window.SHOWLAB;document.body.classList.toggle('showlab',!!window.SHOWLAB);renderPeek();};}else{k.removeAttribute('role');k.onclick=null;}k.classList.remove('tight');requestAnimationFrame(()=>{if(k.scrollWidth>k.clientWidth+1)k.classList.add('tight');});}
 function openSheet(k){const it=ITEMS[k],sh=$('sheet');window.SHK=k;
   const draw=()=>{const q=comp[k]||0;$('sheetIn').innerHTML=`<div class="shh"><div><div class="shn">${it.name}</div><div class="shu">${it.unit} · ${eur(it.price)}</div></div><div class="shq tab">${q?eur(q*it.price):''}</div></div>
     <div class="shs"><button id="shM" aria-label="Retirer" ${q?'':'disabled'}>−</button><div class="shc"><b class="tab">${q}</b><span>${q?it.full(q):'Pas dans le plateau'}</span></div><button id="shP" aria-label="Ajouter">+</button></div>
@@ -1091,13 +1095,13 @@ document.addEventListener('touchmove',e=>{if(e.touches.length>1||(e.scale&&e.sca
 let lastTouch=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lastTouch<320&&!e.target.closest('input,textarea,select'))e.preventDefault();lastTouch=n;},{passive:false});
 function fitHero(){if(document.body.dataset.sel!=='6'||!mob())return;const B=document.body;const hh=$('stage').getBoundingClientRect().top+scrollY;B.style.setProperty('--hh',hh+'px');
   const H=(window.visualViewport?visualViewport.height:innerHeight)-hh-$('mbar').offsetHeight;
-  const h=id=>{const e=$(id);return e?e.offsetHeight:0};const head=document.querySelector('.info .sec.head');
+  const h=id=>{const e=$(id);if(!e||!e.offsetHeight)return 0;const s=getComputedStyle(e);return e.offsetHeight+(parseFloat(s.marginTop)||0)+(parseFloat(s.marginBottom)||0)};const head=document.querySelector('.info .sec.head');
   B.style.setProperty('--mb',$('mbar').offsetHeight+'px');const peek=()=>(B.dataset.pk==='1'?(head?head.offsetHeight+18+16:0):h('mpeek')+16)+h('mdown')+16;
   // Priorité : la ligne « 2 à 3 personnes · Détail » reste visible ; la flèche disparaît s'il manque de place
   B.classList.remove('tiny','noarrow');const base=H-h('mleg')-h('mrail')-16-10-16;let pw=base-peek();
   if(pw<290){B.classList.add('noarrow');pw=base-h('mpeek')-16-8;}
   if(pw<220){B.classList.remove('noarrow');B.classList.add('tiny');pw=base-h('mdown')-20;}
-  B.style.setProperty('--pw',Math.max(200,Math.min(innerWidth-32,pw))+'px');}
+  B.style.setProperty('--pw',Math.max(170,Math.min(innerWidth-32,pw))+'px');}
 addEventListener('resize',fitHero);addEventListener('scroll',()=>document.body.classList.toggle('scrolled',scrollY>40),{passive:true});
 $('mdown').onclick=()=>{const i=$('info');scrollTo({top:i.getBoundingClientRect().top+scrollY-(parseFloat(getComputedStyle(document.body).getPropertyValue('--hh'))||64)-6,behavior:'smooth'});};
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();});
@@ -1223,12 +1227,12 @@ function ctuto(){
   tAnims[0].onfinish=stopTuto;
   addEventListener('scroll',stopTuto,{passive:true});document.addEventListener('pointerdown',stopTuto,true);
 }
-let cDone=false;try{cDone=!!sessionStorage.getItem('drv-noel-ctuto')}catch(e){}
+let cDone=false;try{cDone=!/[?&]intro\b/.test(location.search)&&!!sessionStorage.getItem('drv-noel-ctuto')}catch(e){}
 const legEl=document.getElementById('mleg');
 if(legEl)new MutationObserver(()=>{if(cDone||!mob()||!legEl.querySelector('.hint2.hadd'))return;cDone=true;try{sessionStorage.setItem('drv-noel-ctuto','1')}catch(e){};stopTuto();setTimeout(ctuto,450)}).observe(legEl,{childList:true});
 
 // Intro : une fois par visite, pas au retour de Stripe
-let seen=false;try{seen=!!sessionStorage.getItem('drv-noel-intro')}catch(e){}
+const FORCE=/[?&]intro\b/.test(location.search);let seen=false;try{seen=!FORCE&&!!sessionStorage.getItem('drv-noel-intro')}catch(e){}
 const back=/[?&](paid|annule)=/.test(location.search);
 function intro(){
   try{sessionStorage.setItem('drv-noel-intro','1')}catch(e){}
