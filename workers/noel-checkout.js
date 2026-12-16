@@ -15,7 +15,7 @@ const ITEMS = { // Paris, plateau composé : prix par portion
   gambas:    { price: 12, full: n => `${n * 6} gambas` },
   crevettes: { price: 10, full: n => `${n * 200} g de crevettes` },
   langou:    { price: 18, full: n => `${n * 4} langoustines` },
-  tourteau:  { price: 22, full: n => n > 1 ? `${n} tourteaux` : '1 tourteau' },
+  tourteau:  { price: 29, full: n => n > 1 ? `${n} tourteaux` : '1 tourteau' },
   homard:    { price: 29, full: n => n > 1 ? `${n} homards` : '1 homard' },
   bulots:    { price: 9,  full: n => `${n * 200} g de bulots` },
 };
@@ -44,9 +44,9 @@ const GIFT_AT = 100;                                  // Paris : six huîtres of
 
 const SITES = {
   paris:  { prefix: 'DRV', slug: 'drevici-paris',  label: 'Drevici Oyster Paris', place: 'au 8 rue Biot, Paris 17e',
-            days: ['24', '31'], slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
+            days: ['24', '31'], deadlines: { '24': '2026-12-22T23:59:59+01:00' }, slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
   surzur: { prefix: 'DRS', slug: 'drevici-surzur', label: 'Drevici Oyster Surzur', place: 'à Pentes, Surzur',
-            days: ['24', '31'], slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
+            days: ['24', '31'], deadlines: { '24': '2026-12-24T18:00:00+01:00', '31': '2026-12-30T18:00:00+01:00' }, slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
 };
 
 // Une ligne du panier → { name, desc, price (euros) } ou null si la référence est inconnue.
@@ -129,6 +129,8 @@ async function checkout(req, env, cors) {
   const name = String(pick.name || '').trim().slice(0, 80), tel = String(pick.tel || '').trim().slice(0, 30);
   const mail = String(pick.mail || '').trim().slice(0, 120);
   if (!S.days.includes(String(pick.day)) || !S.slots.includes(pick.slot)) return json({ error: 'Choisissez un jour et un créneau' }, 400, cors);
+  const dl = (S.deadlines || {})[String(pick.day)];
+  if (dl && Date.now() > Date.parse(dl)) return json({ error: 'Les commandes pour ce jour sont closes' }, 400, cors);
   if (name.length < 2 || tel.replace(/\D/g, '').length < 9) return json({ error: 'Nom et téléphone obligatoires' }, 400, cors);
   if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return json({ error: 'Email invalide' }, 400, cors);
 

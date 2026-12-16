@@ -197,6 +197,9 @@ body[data-add] .card .buy .price{margin-right:0}
 .fld label,.fld .lb{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .fld input{font:inherit;font-size:15px;border:0;border-radius:12px;background:var(--paper);padding:12px 14px;color:var(--ink)}
 .pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills button:disabled{opacity:.4;cursor:not-allowed;text-decoration:line-through}
+.fld .dl{margin:8px 0 0;font-size:13px;color:var(--muted,#6b7590)}
+
 .pills button{background:var(--paper);border-radius:999px;padding:9px 14px;font-size:13px}
 .pills button[aria-pressed="true"]{background:var(--navy);color:var(--white)}
 .back{font-size:13px;color:var(--muted)}
@@ -750,7 +753,7 @@ const ITEMS={
   gambas:   {name:'Gambas', unit:'les 6', price:12, z:[259,169,76,66], cat:'Gambas', q:n=>`${n*6} pièces, cuites`, full:n=>`${n*6} gambas`},
   crevettes:{name:'Crevettes roses', unit:'200 g', price:10, z:null, cat:'Crevettes roses', q:n=>`${n*200} g, cuites`, full:n=>`${n*200} g de crevettes`},
   langou:   {name:'Langoustines', unit:'les 4', price:18, z:[186,426,110,96], cat:'Langoustines', q:n=>`${n*4} pièces, cuites`, full:n=>`${n*4} langoustines`},
-  tourteau: {name:'Tourteau', unit:'la pièce', price:22, z:[453,181,84,84], cat:'Tourteau', q:n=>n>1?`${n} pièces`:'1 pièce, environ 800 g', full:n=>n>1?`${n} tourteaux`:'1 tourteau'},
+  tourteau: {name:'Tourteau', unit:'la pièce', price:29, z:[453,181,84,84], cat:'Tourteau', q:n=>n>1?`${n} pièces`:'1 pièce, environ 800 g', full:n=>n>1?`${n} tourteaux`:'1 tourteau'},
   homard:   {name:'Homard', unit:'la pièce', price:29, z:[357,480,64,114], cat:'Homard', q:n=>n>1?`${n} homards entiers`:'1 homard entier', full:n=>n>1?`${n} homards`:'1 homard'},
   bulots:   {name:'Bulots', unit:'200 g', price:9, z:[182,276,88,49], cat:'Bulots', q:n=>`${n*200} g, mayonnalgue`, full:n=>`${n*200} g de bulots`},
 };
@@ -1021,18 +1024,18 @@ function bindPromo(){$('pApply').onclick=()=>{if(promo){promo=null;renderDrawer(
 function renderDrawer(){
   const body=$('dBody'),foot=$('dFoot'),s=sub(),gift=s>=GIFT_AT;
   if(step==='pickup'){
-    $('dTitle').textContent='Retrait';
+    $('dTitle').textContent='Retrait';if(pick.day&&dayClosed(pick.day))pick.day=null;
     const days=[['24','Jeudi 24 décembre'],['31','Jeudi 31 décembre']];
     const slots=['10 h – 12 h','12 h – 14 h','14 h – 16 h','16 h – 18 h'];
     body.innerHTML=`<button class="back" id="bk">Retour à la bourriche</button>
-      <div class="fld"><span class="lb">Jour de retrait</span><div class="pills">${days.map(d=>`<button data-day="${d[0]}" aria-pressed="${pick.day===d[0]}">${d[1]}</button>`).join('')}</div></div>
+      <div class="fld"><span class="lb">Jour de retrait</span><div class="pills">${days.map(d=>{const off=dayClosed(d[0]);return `<button data-day="${d[0]}" aria-pressed="${!off&&pick.day===d[0]}" ${off?'disabled':''}>${d[1]}${off?' · commandes closes':''}</button>`}).join('')}</div><p class="dl">${dayNote()}</p></div>
       <div class="fld"><span class="lb">Créneau</span><div class="pills">${slots.map(t=>`<button data-slot="${t}" aria-pressed="${pick.slot===t}">${t}</button>`).join('')}</div></div>
       <div class="fld"><label for="fName">Nom pour la commande</label><input id="fName" autocomplete="name" placeholder="Marie Le Goff" value="${pick.name||''}"></div>
       <div class="fld"><label for="fTel">Téléphone</label><input id="fTel" type="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${pick.tel||''}"></div>
       <div class="fld"><label for="fMail">Email pour le reçu</label><input id="fMail" type="email" autocomplete="email" placeholder="marie@exemple.fr" value="${pick.mail||''}"></div>`+promoHTML();
     bindPromo();
     $('bk').onclick=()=>{step='cart';renderDrawer();};
-    body.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{pick.day=b.dataset.day;renderDrawer();});
+    body.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{if(dayClosed(b.dataset.day))return;pick.day=b.dataset.day;renderDrawer();});
     body.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{pick.slot=b.dataset.slot;renderDrawer();});
     const dd=disc(s),pt=s-dd;
     foot.innerHTML=`${dd?`<div class="tot sm"><span>Code ${promo}</span><b class="tab">−${eur(dd)}</b></div>`:''}<div class="tot"><span>Total</span><b class="tab">${eur(pt)}</b></div><button class="cta wide" id="pay">Payer ${eur(pt)}</button><p class="small">Paiement sécurisé par Stripe</p>`;
@@ -1076,6 +1079,10 @@ function renderDrawer(){
 const CHECKOUT_URL='https://paiement.beltab.app';
 const SIMU=/preview|localhost|127\.0\.0\.1/.test(location.hostname);
 function payErr(m){const b=$('pay');if(!b)return;b.disabled=false;b.textContent='Payer '+eur(sub()-disc(sub()));toast(m||'Le paiement n’a pas pu démarrer. Réessayez.');}
+// Dates limites de commande (heure de Paris). Après la date, le jour est grisé.
+const DEADLINES={'24':['2026-12-22T23:59:59+01:00','mardi 22 décembre au soir']};
+const dayClosed=d=>DEADLINES[d]?Date.now()>Date.parse(DEADLINES[d][0]):false;
+function dayNote(){return Object.keys(DEADLINES).filter(d=>!dayClosed(d)).map(d=>`Pour le ${d} décembre, commandez avant le ${DEADLINES[d][1]}.`).join(' ')||'Les commandes de Noël sont closes.';}
 function pay(){
   const b=$('pay');b.disabled=true;b.textContent='Redirection vers le paiement…';
   const s=sub(),dd=disc(s);
