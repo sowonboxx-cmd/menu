@@ -23,8 +23,8 @@ const ORDER = ['huitres', 'gambas', 'crevettes', 'langou', 'tourteau', 'homard',
 const SAUCES = { mayo: 'mayonnaise maison', echalote: "vinaigre à l'échalote", algue: 'mayonnalgue' };
 const PLATEAUX = {
   escale:    { name: 'Plateau Écume',     price: 49, c: { huitres: 2, gambas: 1, bulots: 1 } },
-  large:     { name: 'Plateau Traversée', price: 69, c: { huitres: 3, gambas: 1, tourteau: 1, bulots: 1 } },
-  reveillon: { name: 'Plateau Réveillon', price: 89, c: { huitres: 2, langou: 2, homard: 1 } },
+  large:     { name: 'Plateau Traversée', price: 89, c: { huitres: 3, gambas: 1, tourteau: 1, bulots: 1 } },
+  reveillon: { name: 'Plateau Réveillon', price: 129, c: { huitres: 2, langou: 2, homard: 1 } },
 };
 const EXTRAS = {
   'ormeaux-de-lile-de-groix': ["Rillettes d'ormeaux de l'île de Groix", 16],
