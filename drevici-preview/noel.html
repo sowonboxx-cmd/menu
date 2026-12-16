@@ -196,6 +196,7 @@ body[data-add] .card .buy .price{margin-right:0}
 .fld{display:flex;flex-direction:column;gap:6px;margin-top:16px}
 .fld label,.fld .lb{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .fld input{font:inherit;font-size:15px;border:0;border-radius:12px;background:var(--paper);padding:12px 14px;color:var(--ink)}
+.fld textarea{font:inherit;font-size:16px;border:0;border-radius:12px;background:var(--paper);padding:12px 14px;color:var(--ink);resize:vertical;min-height:64px}
 .pills{display:flex;flex-wrap:wrap;gap:6px}
 .fld.two{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px}.fld.two>div{display:flex;flex-direction:column;gap:6px}
 .pills button:disabled{opacity:.4;cursor:not-allowed;text-decoration:line-through}
@@ -1032,7 +1033,8 @@ function renderDrawer(){
       <div class="fld"><span class="lb">Retrait ou livraison</span><div class="pills mode"><button data-mode="retrait" aria-pressed="${pick.mode!=='livraison'}">Retrait au 8 rue Biot</button><button data-mode="livraison" aria-pressed="${pick.mode==='livraison'}">Livraison à domicile · ${eur(DELIV)}</button></div></div>
       ${pick.mode==='livraison'?`<div class="fld"><label for="fAddr">Adresse de livraison</label><input id="fAddr" autocomplete="street-address" placeholder="12 rue de Lévis" value="${(pick.addr||'').replace(/"/g,'&quot;')}"></div>
       <div class="fld two"><div><label for="fZip">Code postal</label><input id="fZip" inputmode="numeric" autocomplete="postal-code" placeholder="75017" value="${pick.zip||''}"></div><div><label for="fCity">Ville</label><input id="fCity" autocomplete="address-level2" placeholder="Paris" value="${(pick.city||'').replace(/"/g,'&quot;')}"></div></div>
-      <div class="fld"><label for="fNote">Étage, code, interphone</label><input id="fNote" autocomplete="off" placeholder="3e étage, code 1234B" value="${(pick.note||'').replace(/"/g,'&quot;')}"></div>`:''}
+      <div class="fld"><label for="fNote">Code d'accès, étage</label><input id="fNote" autocomplete="off" placeholder="Code 1234B, 3e étage" value="${(pick.note||'').replace(/"/g,'&quot;')}"></div>
+      <div class="fld"><label for="fInfo">Informations complémentaires</label><textarea id="fInfo" rows="2" placeholder="Interphone au nom de…, sonner deux fois…">${esc2(pick.info||'')}</textarea></div>`:''}
       <div class="fld"><span class="lb">${pick.mode==='livraison'?'Jour de livraison':'Jour de retrait'}</span><div class="pills">${days.map(d=>{const off=dayClosed(d[0]);return `<button data-day="${d[0]}" aria-pressed="${!off&&pick.day===d[0]}" ${off?'disabled':''}>${d[1]}${off?' · commandes closes':''}</button>`}).join('')}</div><p class="dl">${dayNote()}</p></div>
       <div class="fld"><span class="lb">Créneau</span><div class="pills">${slots.map(t=>`<button data-slot="${t}" aria-pressed="${pick.slot===t}">${t}</button>`).join('')}</div></div>
       <div class="fld"><label for="fName">Nom pour la commande</label><input id="fName" autocomplete="name" placeholder="Marie Le Goff" value="${pick.name||''}"></div>
@@ -1048,7 +1050,7 @@ function renderDrawer(){
     const addrOk=()=>pick.mode!=='livraison'||((pick.addr||'').trim().length>4&&/^\d{5}$/.test((pick.zip||'').trim())&&(pick.city||'').trim().length>1);
     const check=()=>{$('pay').disabled=!(pick.day&&pick.slot&&(pick.name||'').trim().length>1&&(pick.tel||'').replace(/\D/g,'').length>=9&&addrOk());};
     ['fName','fTel','fMail'].forEach((id,i)=>$(id).oninput=e=>{pick[['name','tel','mail'][i]]=e.target.value;check();});
-    [['fAddr','addr'],['fZip','zip'],['fCity','city'],['fNote','note']].forEach(([id,k])=>{if($(id))$(id).oninput=e=>{pick[k]=e.target.value;check();};});
+    [['fAddr','addr'],['fZip','zip'],['fCity','city'],['fNote','note'],['fInfo','info']].forEach(([id,k])=>{if($(id))$(id).oninput=e=>{pick[k]=e.target.value;check();};});
     check();$('pay').onclick=pay;return;
   }
   if(step==='extras'){
@@ -1088,6 +1090,7 @@ const CHECKOUT_URL='https://paiement.beltab.app';
 const SIMU=/preview|localhost|127\.0\.0\.1/.test(location.hostname);
 function payErr(m){const b=$('pay');if(!b)return;b.disabled=false;b.textContent='Payer '+eur(sub()-disc(sub()));toast(m||'Le paiement n’a pas pu démarrer. Réessayez.');}
 // Dates limites de commande (heure de Paris). Après la date, le jour est grisé.
+const esc2=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const DELIV=20; // livraison à domicile : forfait
 const fee=()=>pick.mode==='livraison'?DELIV:0;
 const DEADLINES={'24':['2026-12-22T23:59:59+01:00','mardi 22 décembre au soir'],'31':['2026-12-28T23:59:59+01:00','lundi 28 décembre au soir']};

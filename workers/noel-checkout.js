@@ -137,7 +137,7 @@ async function checkout(req, env, cors) {
   // Livraison à domicile (Paris uniquement) : adresse obligatoire, forfait fixe
   const deliv = site === 'paris' && pick.mode === 'livraison';
   const addr = deliv ? [pick.addr, `${pick.zip || ''} ${pick.city || ''}`].map(x => String(x || '').trim()).join(', ').slice(0, 200) : '';
-  const note = deliv ? String(pick.note || '').trim().slice(0, 120) : '';
+  const note = deliv ? [String(pick.note || '').trim().slice(0, 120), String(pick.info || '').trim().slice(0, 300)].filter(Boolean).join(' · ') : '';
   if (deliv && (String(pick.addr || '').trim().length < 5 || !/^\d{5}$/.test(String(pick.zip || '').trim()) || String(pick.city || '').trim().length < 2)) return json({ error: 'Adresse de livraison incomplète' }, 400, cors);
   const delivCents = deliv ? DELIVERY * 100 : 0;
 
@@ -233,7 +233,7 @@ async function markPaid(env, sess) {
     status: 'paid', paid_at: new Date().toISOString(), stripe_payment_intent: sess.payment_intent || null,
     amount_paid_cents: sess.amount_total ?? null, email: (sess.customer_details && sess.customer_details.email) || undefined,
   } });
-  if (rows && rows[0]) await mails(env, rows[0]).catch(e => console.error('mail', e));
+  if (rows && rows[0]) await Promise.all([mails(env, rows[0]).catch(e => console.error('mail', e)), notify(env, rows[0])]);
 }
 
 // ════════════════ Emails (Brevo) ════════════════
@@ -263,6 +263,61 @@ async function mails(env, o) {
     `<h1 style="font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:22px;margin:0 0 10px">Nouvelle commande ${o.id}</h1>
      <p style="margin:0 0 16px"><b>${esc(o.name)}</b> · ${esc(o.tel)}${o.email ? ' · ' + esc(o.email) : ''}<br>${deliv ? `<b>Livraison</b> ${when}<br>${esc(o.address)}` : `Retrait ${when}`}</p>${table}`), o.email));
   await Promise.all(jobs);
+}
+
+
+// ════════════════ Notification sur les téléphones de l'équipe (Web Push) ════════════════
+// Mêmes abonnements que le back-office (table push_subs, clés VAPID dans app_kv, créées par resa-notify).
+// Paris → famille « drevici », Surzur → « drevici-surzur ». Une commande de test ne va qu'aux téléphones abonnés depuis la préview.
+const FAM = { paris: 'drevici', surzur: 'drevici-surzur' };
+async function notify(env, o) {
+  try {
+    const subs = await sb(env, `push_subs?fam=eq.${enc(FAM[o.site])}&select=*`) || [];
+    const liv = (o.delivery_cents || 0) > 0;
+    const what = o.lines.map(l => `${l.qty > 1 ? l.qty + ' × ' : ''}${l.name}`).join(', ');
+    const data = { title: `${o.livemode ? '' : '[Test] '}Commande de Noël · ${(o.amount_paid_cents ?? o.total_cents) / 100} €`,
+      body: `${o.name} · ${liv ? 'Livraison' : 'Retrait'} le ${o.pickup_day}/12, ${o.pickup_slot} · ${what}`, tag: 'noel-' + o.id };
+    await Promise.allSettled(subs.filter(x => o.livemode ? !/-test$/.test(x.client_slug) : /-test$/.test(x.client_slug)).map(x => sendPush(env, x, data)));
+  } catch (e) { console.log('notify', e && e.message); }
+}
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)), c => c.charCodeAt(0));
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+let VAPID = null;
+async function vapid(env) {
+  if (VAPID) return VAPID;
+  const row = (await sb(env, 'app_kv?key=eq.vapid&select=value') || [])[0];
+  if (!row) throw new Error('clés VAPID absentes');
+  const key = await crypto.subtle.importKey('jwk', row.value.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  VAPID = { key, pub: row.value.pub }; return VAPID;
+}
+async function hmacB(key, data) { const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return new Uint8Array(await crypto.subtle.sign('HMAC', k, data)); }
+async function pushBody(sub, text) {
+  const te = new TextEncoder(), ua = unb64u(sub.p256dh), authS = unb64u(sub.auth);
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const as = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, kp.privateKey, 256));
+  const ikm = await hmacB(await hmacB(authS, shared), cat(te.encode('WebPush: info\0'), ua, as, new Uint8Array([1])));
+  const salt = crypto.getRandomValues(new Uint8Array(16)), prk = await hmacB(salt, ikm);
+  const cek = (await hmacB(prk, cat(te.encode('Content-Encoding: aes128gcm\0'), new Uint8Array([1])))).slice(0, 16);
+  const nonce = (await hmacB(prk, cat(te.encode('Content-Encoding: nonce\0'), new Uint8Array([1])))).slice(0, 12);
+  const k = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, k, cat(te.encode(text), new Uint8Array([2]))));
+  return cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([as.length]), as, ct);
+}
+async function sendPush(env, sub, data) {
+  try {
+    const V = await vapid(env), aud = new URL(sub.endpoint).origin;
+    const h = b64u(new TextEncoder().encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), c = b64u(new TextEncoder().encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://beltab.app' })));
+    const sig = b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, V.key, new TextEncoder().encode(h + '.' + c)));
+    // Le toucher sur la notification ouvre la page des commandes de Noël, à côté du back-office de l'appareil
+    let url = ''; try { url = new URL('noel-commandes', sub.app_url || '').href; } catch {}
+    const payload = JSON.stringify({ title: data.title, body: String(data.body || '').slice(0, 180), url, tag: data.tag || '', badge: 0 });
+    const r = await fetch(sub.endpoint, { method: 'POST', headers: { TTL: '86400', Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: `vapid t=${h}.${c}.${sig}, k=${V.pub}` }, body: await pushBody(sub, payload) });
+    if (r.status === 404 || r.status === 410) { await sb(env, `push_subs?id=eq.${enc(sub.id)}`, { method: 'DELETE' }).catch(() => {}); return false; }
+    return r.ok;
+  } catch (e) { console.log('push err', e && e.message); return false; }
 }
 
 // ════════════════ Stripe ════════════════
