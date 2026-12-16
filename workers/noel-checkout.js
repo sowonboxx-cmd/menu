@@ -44,7 +44,7 @@ const GIFT_AT = 100;                                  // Paris : six huîtres of
 
 const SITES = {
   paris:  { prefix: 'DRV', slug: 'drevici-paris',  label: 'Drevici Oyster Paris', place: 'au 8 rue Biot, Paris 17e',
-            days: ['24', '31'], deadlines: { '24': '2026-12-22T23:59:59+01:00' }, slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
+            days: ['24', '31'], deadlines: { '24': '2026-12-22T23:59:59+01:00', '31': '2026-12-28T23:59:59+01:00' }, slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
   surzur: { prefix: 'DRS', slug: 'drevici-surzur', label: 'Drevici Oyster Surzur', place: 'à Pentes, Surzur',
             days: ['24', '31'], deadlines: { '24': '2026-12-24T18:00:00+01:00', '31': '2026-12-30T18:00:00+01:00' }, slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
 };
