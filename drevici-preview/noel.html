@@ -584,6 +584,21 @@ html,body{touch-action:manipulation}
   .dh button span{display:none}
   .dh .dx{display:block;width:22px;height:22px}
 }
+/* Tartinades (mobile) : prix à droite du titre, bouton sable pleine largeur, glisser pour changer d'onglet */
+.xdots{display:none}
+@media (max-width:760px){
+  .xdots{display:flex;justify-content:center;gap:6px;margin:-6px 0 10px}
+  .xdots i{width:6px;height:6px;border-radius:3px;background:#c9ccd6;transition:width .25s,background .25s}
+  .xdots i.on{width:18px;background:var(--navy)}
+  .xgrid.xm{align-items:stretch;touch-action:pan-y}
+  .xm .xcard .xhead{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;padding:10px 12px 0}
+  .xm .xcard .xhead .xn{padding:0;height:2.5em;min-height:0;box-sizing:content-box}
+  .xm .xcard .xhead .xp{font-size:17px;line-height:1.2;white-space:nowrap}
+  .xm .xcard .xb{padding:8px 10px 10px;margin-top:auto;display:block}
+  .xm .xcard .xadd{display:block;width:100%;padding:9px 0;font-size:14px;background:#F1EADB;color:var(--ink);text-align:center}
+  .xm .xcard .step{display:flex;justify-content:space-between;width:100%;background:#F1EADB}
+  .xm .xcard .step button{width:36px;height:32px}
+}
 /* ---- Noël mobile : bandeau bleu nuit, intro, neige, tutoriel ---- */
 .xlock,.hgar,#xIntro,#xSnow,#xTuto{display:none}
 @media (max-width:760px){
@@ -1020,10 +1035,13 @@ function renderDrawer(){
     $('dTitle').textContent='Un petit extra ?';
     const tabs=`<div class="xtabs"><button data-c="r" aria-pressed="${xcat==='r'}">Rillettes de poissons</button><button data-c="a" aria-pressed="${xcat==='a'}">Tartares d'algues</button></div>`;
     let h=`<button class="back" id="bk">Retour à la bourriche</button><p class="xintro">Les tartinades de la maison, à ouvrir avec le plateau. On les glisse dans votre bourriche.</p>`;
-    if(XV==='1'){h+=tabs+`<div class="xgrid">${EXTRAS.filter(x=>x.cat===xcat).map(x=>`<div class="xcard"><img src="${x.img}" alt=""><div class="xn">${x.name}</div><div class="xb"><span class="xp tab">${eur(x.price)}</span>${xstep(x.id)}</div></div>`).join('')}</div>`;}
+    if(XV==='1'&&mob()){h+=tabs+`<div class="xdots" aria-hidden="true"><i class="${xcat==='r'?'on':''}"></i><i class="${xcat==='a'?'on':''}"></i></div><div class="xgrid xm" id="xgrid">${EXTRAS.filter(x=>x.cat===xcat).map(x=>`<div class="xcard"><img src="${x.img}" alt=""><div class="xhead"><div class="xn">${x.name.replace("de l'île de Groix","de l'île<br>de Groix")}</div><span class="xp tab">${eur(x.price)}</span></div><div class="xb">${xstep(x.id)}</div></div>`).join('')}</div>`;}
+    else if(XV==='1'){h+=tabs+`<div class="xgrid">${EXTRAS.filter(x=>x.cat===xcat).map(x=>`<div class="xcard"><img src="${x.img}" alt=""><div class="xn">${x.name}</div><div class="xb"><span class="xp tab">${eur(x.price)}</span>${xstep(x.id)}</div></div>`).join('')}</div>`;}
     else{h+=['r','a'].map(c=>`<div class="xh">${c==='r'?'Rillettes de poissons':"Tartares d'algues"}</div><div class="xlist">${EXTRAS.filter(x=>x.cat===c).map(x=>`<div class="xrow"><img src="${x.img}" alt=""><div><div class="xn">${x.name}</div><div class="xp tab">${eur(x.price)}</div></div>${xstep(x.id)}</div>`).join('')}</div>`).join('');}
     body.innerHTML=h;$('bk').onclick=()=>{step='cart';renderDrawer();};
     body.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{xcat=b.dataset.c;renderDrawer();});xbind(body);
+    const xg=$('xgrid');if(xg){let sx=null,sy=0;xg.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY;},{passive:true});
+      xg.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;sx=null;if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.3)return;const nc=dx<0?'a':'r';if(nc===xcat)return;xcat=nc;renderDrawer();const g=$('xgrid');if(g)g.animate([{opacity:0,transform:`translateX(${dx<0?40:-40}px)`},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});},{passive:true});}
     const n=EXTRAS.reduce((a,x)=>a+xq(x.id),0);
     foot.innerHTML=`<div class="tot"><span>Total</span><b class="tab">${eur(s)}</b></div><button class="cta wide" id="next">${n?`Continuer avec ${n} pot${n>1?'s':''}`:'Non merci, choisir le retrait'}</button>`;
     $('next').onclick=()=>{step='pickup';renderDrawer();};return;
