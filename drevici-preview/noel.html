@@ -345,6 +345,8 @@ body[data-add] .card .buy .price{margin-right:0}
 .shc{text-align:center}.shc b{display:block;font-size:22px;color:var(--ink)}.shc span{font-size:13px;color:var(--muted)}
 .shok{width:100%;margin-top:14px;background:var(--navy);color:#fff;border-radius:999px;padding:16px;font-size:15px;font-weight:600}
 .mleg.vh .hint2{font-size:13px;font-weight:600;color:var(--navy);background:var(--white,#fff);border-radius:999px;padding:10px 18px}
+.mleg.vh .hint2.hadd{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#fff;font-size:14px;padding:11px 18px 11px 14px}
+.mleg.vh .hint2.hadd svg{width:16px;height:16px;color:var(--gold);flex:none}
 .mleg.vh .rz{border:0;font-family:inherit;cursor:pointer;color:var(--red);background:transparent;text-decoration:underline;text-underline-offset:3px;padding:10px 8px}
 /* Maquettes mobile : légendes (l1-l6) et sélection (s1-s4) */
 html,body{touch-action:manipulation}
@@ -815,7 +817,7 @@ function renderPlate(){
       ov+=`<g transform="translate(${x} ${y})"><g class="co" style="--i:${i}">${g}</g></g>`;
     });
     if(mob())ORDER.forEach(k=>{const z=ITEMS[k].z;if(z)ov+=`<ellipse class="hit" data-k="${k}" cx="${z[0]}" cy="${z[1]}" rx="${z[2]*1.05}" ry="${z[3]*1.05}"/>`;});
-    if(mob()){const leg=$('mleg');if(leg){leg.className='mleg vh';leg.innerHTML='<span class="hint2">Touchez un produit pour l’ajouter</span>'+(compCount()?'<button class="hint2 rz" id="mReset">Remettre à zéro</button>':'');const r=$('mReset');if(r)r.onclick=()=>{comp={};save();render();};}}
+    if(mob()){const leg=$('mleg');if(leg){leg.className='mleg vh';leg.innerHTML='<span class="hint2 hadd"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Touchez un produit pour l’ajouter</span>'+(compCount()?'<button class="hint2 rz" id="mReset">Remettre à zéro</button>':'');const r=$('mReset');if(r)r.onclick=()=>{comp={};save();render();};}}
   }
   $('overlay').innerHTML=ov;
   $('overlay').querySelectorAll('.hit').forEach(h=>h.onclick=()=>openSheet(h.dataset.k));
@@ -1176,6 +1178,31 @@ function tuto(){
   tAnims[tAnims.length-1].onfinish=stopTuto;
   addEventListener('scroll',stopTuto,{passive:true});document.addEventListener('pointerdown',stopTuto,true);
 }
+
+// Tutoriel du composer : les produits du plateau s'allument, « Touchez pour ajouter. »
+function ctuto(){
+  if(RM||!mob()||tBox)return;
+  const hits=[...document.querySelectorAll('ellipse.hit')].map(e=>e.getBoundingClientRect()).filter(r=>r.width>4);
+  if(!hits.length)return;
+  tBox=document.createElement('div');tBox.id='xTuto';tBox.setAttribute('aria-hidden','true');
+  const top=Math.min(...hits.map(r=>r.top)),L=Math.min(...hits.map(r=>r.left)),Rr=Math.max(...hits.map(r=>r.right));
+  tBox.innerHTML=hits.map(r=>`<i class="ring" style="left:${r.left-5}px;top:${r.top-5}px;width:${r.width+10}px;height:${r.height+10}px"></i>`).join('')
+    +`<div class="tip" style="left:${(L+Rr)/2}px;top:${Math.max(hb+10,top-56)}px">Touchez pour ajouter<b>.</b></div>`;
+  document.body.appendChild(tBox);
+  const tip=tBox.querySelector('.tip'),P=(el,k,o)=>tAnims.push(el.animate(k,o));
+  P(tip,[{opacity:0,transform:'translate(-50%,10px) scale(.96)'},{opacity:1,transform:'translate(-50%,0) scale(1)',offset:.12},{opacity:1,transform:'translate(-50%,0) scale(1)',offset:.88},{opacity:0,transform:'translate(-50%,-6px) scale(.98)'}],{duration:3000,delay:100,easing:'ease-out',fill:'both'});
+  tBox.querySelectorAll('.ring').forEach((r,i)=>{
+    P(r,[{opacity:0,transform:'scale(.85)'},{opacity:1,transform:'scale(1.08)',offset:.5},{opacity:.4,transform:'scale(1)'}],{duration:450,delay:300+i*180,easing:'cubic-bezier(.3,1.4,.5,1)',fill:'both'});
+    P(r,[{opacity:.4,transform:'scale(1)'},{opacity:1,transform:'scale(1.06)',offset:.35},{opacity:1,transform:'scale(1.02)',offset:.6},{opacity:0,transform:'scale(1.12)'}],{duration:1000,delay:300+hits.length*180+250,easing:'ease-out',fill:'forwards'});
+  });
+  const pill=document.querySelector('.hint2.hadd');
+  if(pill)P(pill,[{transform:'scale(1)'},{transform:'scale(1.06)',offset:.3},{transform:'scale(1)',offset:.6},{transform:'scale(1.04)',offset:.8},{transform:'scale(1)'}],{duration:1100,delay:300+hits.length*180+250});
+  tAnims[0].onfinish=stopTuto;
+  addEventListener('scroll',stopTuto,{passive:true});document.addEventListener('pointerdown',stopTuto,true);
+}
+let cDone=false;try{cDone=!!sessionStorage.getItem('drv-noel-ctuto')}catch(e){}
+const legEl=document.getElementById('mleg');
+if(legEl)new MutationObserver(()=>{if(cDone||!mob()||!legEl.querySelector('.hint2.hadd'))return;cDone=true;try{sessionStorage.setItem('drv-noel-ctuto','1')}catch(e){};stopTuto();setTimeout(ctuto,450)}).observe(legEl,{childList:true});
 
 // Intro : une fois par visite, pas au retour de Stripe
 let seen=false;try{seen=!!sessionStorage.getItem('drv-noel-intro')}catch(e){}
