@@ -16,7 +16,7 @@ const ITEMS = { // Paris, plateau composé : prix par portion
   crevettes: { price: 10, full: n => `${n * 200} g de crevettes` },
   langou:    { price: 18, full: n => `${n * 4} langoustines` },
   tourteau:  { price: 29, full: n => n > 1 ? `${n} tourteaux` : '1 tourteau' },
-  homard:    { price: 29, full: n => n > 1 ? `${n} homards` : '1 homard' },
+  homard:    { price: 70, full: n => n > 1 ? `${n} homards` : '1 homard' },
   bulots:    { price: 9,  full: n => `${n * 200} g de bulots` },
 };
 const ORDER = ['huitres', 'gambas', 'crevettes', 'langou', 'tourteau', 'homard', 'bulots'];
@@ -45,7 +45,7 @@ const DELIVERY = 20;                                  // Paris : livraison à do
 
 const SITES = {
   paris:  { prefix: 'DRV', slug: 'drevici-paris',  label: 'Drevici Oyster Paris', place: 'au 8 rue Biot, Paris 17e',
-            days: ['24', '31'], deadlines: { '24': '2026-12-22T23:59:59+01:00', '31': '2026-12-28T23:59:59+01:00' }, slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
+            days: ['24', '31'], deadlines: { '24': '2026-12-21T23:59:59+01:00', '31': '2026-12-28T23:59:59+01:00' }, slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
   surzur: { prefix: 'DRS', slug: 'drevici-surzur', label: 'Drevici Oyster Surzur', place: 'à Pentes, Surzur',
             days: ['24', '31'], deadlines: { '24': '2026-12-24T18:00:00+01:00', '31': '2026-12-30T18:00:00+01:00' }, slots: ['10 h – 12 h', '12 h – 14 h', '14 h – 16 h', '16 h – 18 h'] },
 };
