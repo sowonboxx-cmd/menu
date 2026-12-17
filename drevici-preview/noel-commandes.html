@@ -28,7 +28,18 @@ main{max-width:860px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-lef
 .seg button{font:600 14px var(--f-text);border:0;border-radius:999px;padding:9px 15px;background:var(--paper);color:var(--ink);cursor:pointer;min-height:38px}
 .seg button[aria-pressed=true]{background:var(--navy);color:#fff}
 .seg button small{opacity:.65;font-weight:500;margin-left:4px}
-.search{width:100%;font:16px var(--f-text);border:0;border-radius:12px;background:var(--paper);padding:11px 14px;color:var(--ink);margin:0 0 14px}
+.search{width:100%;font:16px var(--f-text);border:0;border-radius:12px;background:var(--paper);padding:11px 14px;color:var(--ink);margin:0 0 12px}
+.bar{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.tabs{display:flex;background:var(--paper);border-radius:999px;padding:3px;flex:none}
+.tabs button{font:600 14px var(--f-text);border:0;border-radius:999px;padding:8px 14px;background:none;color:var(--ink);cursor:pointer;min-height:36px}
+.tabs button[aria-pressed=true]{background:var(--navy);color:#fff}
+.sel{flex:1 1 0;min-width:0;font:600 14px var(--f-text);color:var(--ink);background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7590' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center/14px;border:0;border-radius:999px;padding:0 28px 0 12px;height:42px;-webkit-appearance:none;appearance:none;cursor:pointer}
+.sbtn{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:var(--paper);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.sbtn svg{width:19px;height:19px}
+.sbtn[aria-pressed=true]{background:var(--navy);color:#fff}
+.sum{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;background:var(--paper);border-radius:14px;padding:12px 14px;margin:0 0 12px;font-size:13.5px;color:var(--mut)}
+.sum b{font:500 22px/1 var(--f-title);color:var(--ink);margin-right:4px}
+@media (max-width:420px){.bar{gap:6px}.tabs button{padding:8px 10px}.sel{font-size:13.5px;padding:0 22px 0 10px;background-position:right 7px center;background-size:12px}}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
 .kpi{background:var(--paper);border-radius:14px;padding:12px 14px}
 .kpi b{display:block;font:500 26px/1.1 var(--f-title)}
@@ -103,11 +114,13 @@ const SITES={paris:'Paris',surzur:'Surzur'};
 let ORDERS=[],IN=false,ME='',F={site:'paris',day:'all',st:'paid',q:''};
 const OPEN=new Set();
 // Sur le vrai site, les commandes de test (mode test de Stripe) sont masquées. ?tests pour les voir.
-const SHOW_TESTS=/preview|localhost|127\.0\.0\.1/.test(location.hostname)||new URLSearchParams(location.search).has('tests');
+const SHOW_TESTS=true; // commandes de test visibles (étiquette « test »), choix de Will 17/12
 const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 try{Object.assign(F,JSON.parse(localStorage.getItem('drv-noel-cmd-f')||'{}'))}catch(e){}
-const saveF=()=>{try{localStorage.setItem('drv-noel-cmd-f',JSON.stringify(F))}catch(e){}};
+// Par défaut : Surzur sur le back-office de Surzur, Paris ailleurs
+F.site=/surzur/i.test(location.hostname+location.pathname)?'surzur':'paris';let SRCH=!!F.q;
+const saveF=()=>{try{localStorage.setItem('drv-noel-cmd-f',JSON.stringify({day:F.day,st:F.st}))}catch(e){}};
 const TEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>';
 
 async function load(){
@@ -116,7 +129,6 @@ async function load(){
   $('refresh').classList.remove('spin');
   if(error){$('app').innerHTML=`<p class="empty"><b>Impossible de charger</b>${esc(error.message)}</p>`;return}
   ORDERS=(data||[]).filter(o=>SHOW_TESTS||o.livemode);
-  if(!ORDERS.some(o=>o.site===F.site)&&ORDERS.some(o=>o.site!==F.site))F.site=ORDERS.find(o=>o.site!==F.site).site;
   render();
 }
 function render(){
@@ -132,11 +144,13 @@ function render(){
   const prep={};todo.forEach(o=>(o.lines||[]).forEach(l=>{const k=l.name;prep[k]=(prep[k]||0)+l.qty;}));todo.filter(o=>o.gift).forEach(()=>{prep['Six huîtres n°3 offertes']=(prep['Six huîtres n°3 offertes']||0)+1});
   const cnt=s=>ORDERS.filter(o=>o.site===s&&o.status==='paid').length;
   const dayCnt=d=>bySite.filter(o=>o.status==='paid'&&(d==='all'||o.pickup_day===d)).length;
-  let h=`<div class="seg" role="group" aria-label="Lieu">${Object.keys(SITES).map(s=>`<button data-site="${s}" aria-pressed="${F.site===s}">${SITES[s]}<small>${cnt(s)}</small></button>`).join('')}</div>
-    <div class="seg" role="group" aria-label="Jour">${[['all','Tous les jours'],['24','Jeudi 24'],['31','Jeudi 31']].map(([d,l])=>`<button data-day="${d}" aria-pressed="${F.day===d}">${l}<small>${dayCnt(d)}</small></button>`).join('')}</div>
-    <div class="seg" role="group" aria-label="État">${[['paid','Payées'],['pending','En attente'],['all','Toutes']].map(([s,l])=>`<button data-st="${s}" aria-pressed="${F.st===s}">${l}</button>`).join('')}</div>
-    <input class="search" id="q" type="search" placeholder="Rechercher un nom, un téléphone, un numéro" value="${esc(F.q)}">
-    <div class="kpis"><div class="kpi"><b>${paid.length}</b><small>commande${paid.length>1?'s':''} payée${paid.length>1?'s':''}</small></div><div class="kpi"><b>${eur(total)}</b><small>encaissé</small></div><div class="kpi"><b>${nDone}/${paid.length}</b><small>préparée${nDone>1?'s':''}${nLiv?` · ${nLiv} livraison${nLiv>1?'s':''}`:''}</small></div></div>`;
+  const SRCH_I='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+  let h=`<div class="bar"><div class="tabs" role="group" aria-label="Lieu">${Object.keys(SITES).map(s=>`<button data-site="${s}" aria-pressed="${F.site===s}">${SITES[s]}</button>`).join('')}</div>
+    <select class="sel" id="fDay" aria-label="Jour">${[['all','Tous'],['24','Le 24'],['31','Le 31']].map(([d,l])=>`<option value="${d}"${F.day===d?' selected':''}>${l}</option>`).join('')}</select>
+    <select class="sel" id="fSt" aria-label="État">${[['paid','Payées'],['pending','Attente'],['all','Toutes']].map(([v,l])=>`<option value="${v}"${F.st===v?' selected':''}>${l}</option>`).join('')}</select>
+    <button class="sbtn" id="sB" aria-label="Rechercher" aria-pressed="${SRCH}">${SRCH_I}</button></div>
+    ${SRCH?`<input class="search" id="q" type="search" placeholder="Nom, téléphone, numéro" value="${esc(F.q)}">`:''}
+    <div class="sum"><span><b>${paid.length}</b>payée${paid.length>1?'s':''}</span><span><b>${eur(total)}</b>encaissé</span><span><b>${nDone}/${paid.length}</b>préparée${nDone>1?'s':''}</span>${nLiv?`<span><b>${nLiv}</b>livraison${nLiv>1?'s':''}</span>`:''}</div>`;
   const pk=Object.entries(prep).sort((a,b)=>b[1]-a[1]);
   if(pk.length)h+=`<section class="prep"><h3>Reste à préparer${F.day!=='all'?` · jeudi ${F.day}`:''}<small>${todo.length} commande${todo.length>1?'s':''}</small></h3><ul>${pk.map(([k,n])=>`<li><span>${esc(k)}</span><b>${n}</b></li>`).join('')}</ul></section>`;
   if(paid.length&&!pk.length)h+=`<section class="prep"><h3>Tout est préparé</h3></section>`;
@@ -164,8 +178,8 @@ function render(){
   h+=`<p class="note">Une notification arrive sur chaque téléphone de l’équipe à chaque commande payée. Pour l’activer sur ce téléphone : <a href="admin">ouvrir le back-office</a>.</p>`;
   $('app').innerHTML=h;
   $('app').querySelectorAll('[data-site]').forEach(b=>b.onclick=()=>{F.site=b.dataset.site;saveF();render()});
-  $('app').querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{F.day=b.dataset.day;saveF();render()});
-  $('app').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{F.st=b.dataset.st;saveF();render()});
+  $('fDay').onchange=e=>{F.day=e.target.value;saveF();render()};$('fSt').onchange=e=>{F.st=e.target.value;saveF();render()};
+  $('sB').onclick=()=>{SRCH=!SRCH;if(!SRCH)F.q='';render();if(SRCH)$('q').focus()};
   $('app').querySelectorAll('.o').forEach(el=>{const id=el.dataset.id;
     el.querySelector('[data-tog]').onclick=e=>{if(e.target.closest('[data-ck]'))return;OPEN.has(id)?OPEN.delete(id):OPEN.add(id);el.classList.toggle('open')};
     const ck=el.querySelector('[data-ck]');if(ck)ck.onclick=async e=>{e.stopPropagation();const o=ORDERS.find(x=>x.id===id);if(!o)return;
@@ -173,7 +187,7 @@ function render(){
       const {error}=await SB.from('noel_orders').update({prepared_at:o.prepared_at,prepared_by:o.prepared_by}).eq('id',id);
       if(error){[o.prepared_at,o.prepared_by]=prev;render();alertBox('Impossible d’enregistrer. Réessayez.');}};
   });
-  const qi=$('q');qi.oninput=()=>{F.q=qi.value;clearTimeout(qi._t);qi._t=setTimeout(()=>{const p=qi.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(p,p)},250)};
+  const qi=$('q');if(qi)qi.oninput=()=>{F.q=qi.value;clearTimeout(qi._t);qi._t=setTimeout(()=>{const p=qi.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(p,p)},250)};
 }
 function alertBox(t){const d=document.createElement('p');d.className='err';d.style.cssText='position:fixed;left:16px;right:16px;bottom:16px;background:#fff;padding:12px 14px;border-radius:12px;text-align:center;z-index:50';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
 function loginView(msg){
