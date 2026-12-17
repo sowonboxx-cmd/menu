@@ -40,11 +40,25 @@ main{max-width:860px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-lef
 .prep li b{font-variant-numeric:tabular-nums}
 .slot{margin:20px 0 8px;font:500 20px var(--f-title);display:flex;align-items:baseline;gap:8px}
 .slot small{font:500 13px var(--f-text);color:var(--mut)}
-.o{background:var(--paper);border-radius:16px;padding:14px 16px;margin:0 0 10px}
-.oh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-.oh b{font-size:16.5px}
-.oh .tot{font:600 17px var(--f-text);font-variant-numeric:tabular-nums;white-space:nowrap}
-.meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.o{background:var(--paper);border-radius:16px;margin:0 0 8px;overflow:hidden;transition:opacity .2s}
+.oh{display:flex;align-items:center;gap:12px;padding:12px 14px 12px 12px;cursor:pointer;user-select:none}
+.ck{flex:none;width:30px;height:30px;border-radius:9px;background:#F1EADB;display:grid;place-items:center;cursor:pointer;border:0;padding:0;color:#fff}
+.ck svg{width:18px;height:18px;opacity:0}
+.o.done .ck{background:#2a6a35}.o.done .ck svg{opacity:1}
+.oh .who{flex:1;min-width:0}
+.oh .who b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oh .who small{color:var(--mut);font-size:12.5px}
+.oh .tot{font:600 16px var(--f-text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.oh .chev{flex:none;width:18px;height:18px;color:var(--mut);transition:transform .2s}
+.o.open .chev{transform:rotate(90deg)}
+.o.done .who b{text-decoration:line-through;color:var(--mut)}
+.o.done{opacity:.72}
+.od{display:none;padding:0 16px 14px 54px}
+.o.open .od{display:block}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.tag.ok{background:#e9f3ea;color:#2a6a35}
+.prep h3 small{letter-spacing:0;text-transform:none;font-weight:500;margin-left:6px}
+@media (max-width:520px){.od{padding-left:16px}}
 .tag{font:600 12px/1 var(--f-text);padding:6px 9px;border-radius:999px;background:#F1EADB;color:var(--ink)}
 .tag.liv{background:var(--navy);color:#fff}
 .tag.wait{background:#fde7c7;color:#7a4b07}
@@ -86,7 +100,12 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eur=c=>(c/100).toLocaleString('fr-FR',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+' €';
 const SITES={paris:'Paris',surzur:'Surzur'};
-let ORDERS=[],IN=false,F={site:'paris',day:'all',st:'paid',q:''};
+let ORDERS=[],IN=false,ME='',F={site:'paris',day:'all',st:'paid',q:''};
+const OPEN=new Set();
+// Sur le vrai site, les commandes de test (mode test de Stripe) sont masquées. ?tests pour les voir.
+const SHOW_TESTS=/preview|localhost|127\.0\.0\.1/.test(location.hostname)||new URLSearchParams(location.search).has('tests');
+const CHK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 try{Object.assign(F,JSON.parse(localStorage.getItem('drv-noel-cmd-f')||'{}'))}catch(e){}
 const saveF=()=>{try{localStorage.setItem('drv-noel-cmd-f',JSON.stringify(F))}catch(e){}};
 const TEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>';
@@ -96,7 +115,7 @@ async function load(){
   const {data,error}=await SB.from('noel_orders').select('*').order('pickup_day').order('pickup_slot').order('created_at');
   $('refresh').classList.remove('spin');
   if(error){$('app').innerHTML=`<p class="empty"><b>Impossible de charger</b>${esc(error.message)}</p>`;return}
-  ORDERS=data||[];
+  ORDERS=(data||[]).filter(o=>SHOW_TESTS||o.livemode);
   if(!ORDERS.some(o=>o.site===F.site)&&ORDERS.some(o=>o.site!==F.site))F.site=ORDERS.find(o=>o.site!==F.site).site;
   render();
 }
@@ -109,46 +128,64 @@ function render(){
   const total=paid.reduce((t,o)=>t+(o.amount_paid_cents??o.total_cents),0);
   const nLiv=list.filter(o=>o.delivery_cents>0).length;
   // À préparer : somme des quantités, commandes payées seulement
-  const prep={};paid.forEach(o=>(o.lines||[]).forEach(l=>{const k=l.name;prep[k]=(prep[k]||0)+l.qty;}));paid.filter(o=>o.gift).forEach(()=>{prep['Six huîtres n°3 offertes']=(prep['Six huîtres n°3 offertes']||0)+1});
+  const todo=paid.filter(o=>!o.prepared_at), nDone=paid.length-todo.length;
+  const prep={};todo.forEach(o=>(o.lines||[]).forEach(l=>{const k=l.name;prep[k]=(prep[k]||0)+l.qty;}));todo.filter(o=>o.gift).forEach(()=>{prep['Six huîtres n°3 offertes']=(prep['Six huîtres n°3 offertes']||0)+1});
   const cnt=s=>ORDERS.filter(o=>o.site===s&&o.status==='paid').length;
   const dayCnt=d=>bySite.filter(o=>o.status==='paid'&&(d==='all'||o.pickup_day===d)).length;
   let h=`<div class="seg" role="group" aria-label="Lieu">${Object.keys(SITES).map(s=>`<button data-site="${s}" aria-pressed="${F.site===s}">${SITES[s]}<small>${cnt(s)}</small></button>`).join('')}</div>
     <div class="seg" role="group" aria-label="Jour">${[['all','Tous les jours'],['24','Jeudi 24'],['31','Jeudi 31']].map(([d,l])=>`<button data-day="${d}" aria-pressed="${F.day===d}">${l}<small>${dayCnt(d)}</small></button>`).join('')}</div>
     <div class="seg" role="group" aria-label="État">${[['paid','Payées'],['pending','En attente'],['all','Toutes']].map(([s,l])=>`<button data-st="${s}" aria-pressed="${F.st===s}">${l}</button>`).join('')}</div>
     <input class="search" id="q" type="search" placeholder="Rechercher un nom, un téléphone, un numéro" value="${esc(F.q)}">
-    <div class="kpis"><div class="kpi"><b>${paid.length}</b><small>commande${paid.length>1?'s':''} payée${paid.length>1?'s':''}</small></div><div class="kpi"><b>${eur(total)}</b><small>encaissé</small></div><div class="kpi"><b>${nLiv}</b><small>livraison${nLiv>1?'s':''}</small></div></div>`;
+    <div class="kpis"><div class="kpi"><b>${paid.length}</b><small>commande${paid.length>1?'s':''} payée${paid.length>1?'s':''}</small></div><div class="kpi"><b>${eur(total)}</b><small>encaissé</small></div><div class="kpi"><b>${nDone}/${paid.length}</b><small>préparée${nDone>1?'s':''}${nLiv?` · ${nLiv} livraison${nLiv>1?'s':''}`:''}</small></div></div>`;
   const pk=Object.entries(prep).sort((a,b)=>b[1]-a[1]);
-  if(pk.length)h+=`<section class="prep"><h3>À préparer${F.day!=='all'?` · jeudi ${F.day}`:''}</h3><ul>${pk.map(([k,n])=>`<li><span>${esc(k)}</span><b>${n}</b></li>`).join('')}</ul></section>`;
+  if(pk.length)h+=`<section class="prep"><h3>Reste à préparer${F.day!=='all'?` · jeudi ${F.day}`:''}<small>${todo.length} commande${todo.length>1?'s':''}</small></h3><ul>${pk.map(([k,n])=>`<li><span>${esc(k)}</span><b>${n}</b></li>`).join('')}</ul></section>`;
+  if(paid.length&&!pk.length)h+=`<section class="prep"><h3>Tout est préparé</h3></section>`;
   if(!list.length)h+=`<p class="empty"><b>Aucune commande</b>${F.st==='paid'?'Les commandes payées apparaîtront ici.':'Rien pour ces filtres.'}</p>`;
   let cur='';
   list.forEach(o=>{
     const key=o.pickup_day+'|'+o.pickup_slot;
     if(key!==cur){cur=key;const n=list.filter(x=>x.pickup_day===o.pickup_day&&x.pickup_slot===o.pickup_slot).length;h+=`<div class="slot">Jeudi ${esc(o.pickup_day)} · ${esc(o.pickup_slot)}<small>${n} commande${n>1?'s':''}</small></div>`;}
     const liv=o.delivery_cents>0;
-    h+=`<article class="o"><div class="oh"><div><b>${esc(o.name)}</b><br><a class="tel" href="tel:${esc(String(o.tel).replace(/[^\d+]/g,''))}">${TEL}${esc(o.tel)}</a></div><span class="tot">${eur(o.amount_paid_cents??o.total_cents)}</span></div>
-      <div class="meta"><span class="tag ${liv?'liv':''}">${liv?'Livraison':'Retrait'}</span>${o.status!=='paid'?`<span class="tag wait">${o.status==='pending'?'Paiement en attente':esc(o.status)}</span>`:''}${o.livemode?'':'<span class="tag test">Test</span>'}${o.gift?'<span class="tag gift">6 huîtres offertes</span>':''}${o.promo?`<span class="tag">Code ${esc(o.promo)}</span>`:''}</div>
+    const done=!!o.prepared_at, open=OPEN.has(o.id);
+    const nArt=(o.lines||[]).reduce((t,l)=>t+l.qty,0);
+    h+=`<article class="o${done?' done':''}${open?' open':''}" data-id="${esc(o.id)}">
+      <div class="oh" data-tog>${o.status==='paid'?`<button class="ck" data-ck aria-label="${done?'Marquer à préparer':'Marquer comme préparée'}" aria-pressed="${done}">${CHK}</button>`:''}
+        <div class="who"><b>${esc(o.name)}</b><small>${liv?'Livraison':'Retrait'} · ${nArt} article${nArt>1?'s':''}${o.status!=='paid'?' · paiement en attente':''}${o.livemode?'':' · test'}</small></div>
+        <span class="tot">${eur(o.amount_paid_cents??o.total_cents)}</span>${CHEV}</div>
+      <div class="od">
+      <div class="meta"><a class="tel" href="tel:${esc(String(o.tel).replace(/[^\d+]/g,''))}">${TEL}${esc(o.tel)}</a></div>
+      <div class="meta"><span class="tag ${liv?'liv':''}">${liv?'Livraison':'Retrait'}</span>${o.status!=='paid'?`<span class="tag wait">${o.status==='pending'?'Paiement en attente':esc(o.status)}</span>`:''}${o.livemode?'':'<span class="tag test">Test</span>'}${o.gift?'<span class="tag gift">6 huîtres offertes</span>':''}${o.promo?`<span class="tag">Code ${esc(o.promo)}</span>`:''}${done?`<span class="tag ok">Préparée${o.prepared_by?' par '+esc(o.prepared_by):''}</span>`:''}</div>
       ${liv&&o.address?`<div class="addr">${esc(o.address)}</div>`:''}
       ${(o.lines||[]).map(l=>`<div class="ln"><span>${l.qty>1?l.qty+' × ':''}${esc(l.name)}<small>${esc(l.desc||'')}</small></span><b>${eur(l.cents*l.qty)}</b></div>`).join('')}
       ${o.discount_cents?`<div class="ln"><span>Code ${esc(o.promo)}</span><b>−${eur(o.discount_cents)}</b></div>`:''}
       ${liv?`<div class="ln"><span>Livraison à domicile</span><b>${eur(o.delivery_cents)}</b></div>`:''}
-      <div class="foot">${esc(o.id)} · commandé le ${new Date(o.created_at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${o.email?` · ${esc(o.email)}`:''}</div></article>`;
+      <div class="foot">${esc(o.id)} · commandé le ${new Date(o.created_at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${o.email?` · ${esc(o.email)}`:''}</div></div></article>`;
   });
   h+=`<p class="note">Une notification arrive sur chaque téléphone de l’équipe à chaque commande payée. Pour l’activer sur ce téléphone : <a href="admin">ouvrir le back-office</a>.</p>`;
   $('app').innerHTML=h;
   $('app').querySelectorAll('[data-site]').forEach(b=>b.onclick=()=>{F.site=b.dataset.site;saveF();render()});
   $('app').querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{F.day=b.dataset.day;saveF();render()});
   $('app').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{F.st=b.dataset.st;saveF();render()});
+  $('app').querySelectorAll('.o').forEach(el=>{const id=el.dataset.id;
+    el.querySelector('[data-tog]').onclick=e=>{if(e.target.closest('[data-ck]'))return;OPEN.has(id)?OPEN.delete(id):OPEN.add(id);el.classList.toggle('open')};
+    const ck=el.querySelector('[data-ck]');if(ck)ck.onclick=async e=>{e.stopPropagation();const o=ORDERS.find(x=>x.id===id);if(!o)return;
+      const prev=[o.prepared_at,o.prepared_by];o.prepared_at=o.prepared_at?null:new Date().toISOString();o.prepared_by=o.prepared_at?ME:null;render();
+      const {error}=await SB.from('noel_orders').update({prepared_at:o.prepared_at,prepared_by:o.prepared_by}).eq('id',id);
+      if(error){[o.prepared_at,o.prepared_by]=prev;render();alertBox('Impossible d’enregistrer. Réessayez.');}};
+  });
   const qi=$('q');qi.oninput=()=>{F.q=qi.value;clearTimeout(qi._t);qi._t=setTimeout(()=>{const p=qi.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(p,p)},250)};
 }
+function alertBox(t){const d=document.createElement('p');d.className='err';d.style.cssText='position:fixed;left:16px;right:16px;bottom:16px;background:#fff;padding:12px 14px;border-radius:12px;text-align:center;z-index:50';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
 function loginView(msg){
   $('app').innerHTML=`<form class="login" id="lf"><h2>Commandes de Noël</h2><p>Connectez-vous avec votre compte du back-office.</p>
     <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
     <label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="current-password" required>
     <button class="cta" type="submit">Se connecter</button>${msg?`<p class="err">${esc(msg)}</p>`:''}</form>`;
-  $('lf').onsubmit=async e=>{e.preventDefault();const {error}=await SB.auth.signInWithPassword({email:$('em').value,password:$('pw').value});if(error)loginView('Identifiants incorrects.');else{IN=true;load()}};
+  $('lf').onsubmit=async e=>{e.preventDefault();const {error}=await SB.auth.signInWithPassword({email:$('em').value,password:$('pw').value});if(error)loginView('Identifiants incorrects.');else{const {data}=await SB.auth.getUser();who(data.user);IN=true;load()}};
 }
 $('refresh').onclick=()=>{if(IN)load()};
-SB.auth.getSession().then(({data})=>{if(data.session){IN=true;load()}else loginView();});
+const who=u=>{const m=u&&u.user_metadata||{};ME=String(m.prenom||m.first_name||m.name||(u&&u.email||'').split('@')[0]).slice(0,40)};
+SB.auth.getSession().then(({data})=>{if(data.session){who(data.session.user);IN=true;load()}else loginView();});
 setInterval(()=>{if(IN&&!document.hidden)load()},30000);
 document.addEventListener('visibilitychange',()=>{if(IN&&!document.hidden)load()});
 }
