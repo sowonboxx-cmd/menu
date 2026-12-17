@@ -96,7 +96,7 @@ export default {
         const c = String(url.searchParams.get('code') || '').trim().toUpperCase(), p = promos(env)[c];
         return json(p ? { ok: true, code: c, pct: p } : { ok: false }, 200, cors);
       }
-      return json({ ok: true, service: 'noel-checkout', mode: String(env.STRIPE_SECRET_KEY || '').startsWith('sk_live') ? 'live' : 'test' }, 200, cors);
+      return json({ ok: true, service: 'noel-checkout', mode: /^(sk|rk)_live_/.test(String(env.STRIPE_SECRET_KEY || '')) ? 'live' : 'test' }, 200, cors);
     } catch (e) {
       console.error(e);
       return json({ error: 'Erreur serveur, réessayez dans un instant.' }, 500, cors);
