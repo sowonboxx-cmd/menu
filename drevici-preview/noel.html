@@ -1052,10 +1052,10 @@ function xset(id,d){const e=EXTRAS.find(x=>x.id===id);let l=cart.find(l=>l.ref==
 const xstep=(id,big)=>{const q=xq(id);return q?`<div class="step${big?' big':''}"><button data-x="${id}" data-d="-1" aria-label="Retirer">−</button><span class="tab">${q}</span><button data-x="${id}" data-d="1" aria-label="Ajouter">+</button></div>`:`<button class="xadd" data-x="${id}" data-d="1">Ajouter</button>`;};
 function xbind(root){root.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>xset(b.dataset.x,+b.dataset.d));}
 // Codes promo (pour les potes) : CODE → remise en %
-const PROMOS={'POTES10':10};let promo=null;
-const disc=s=>promo?Math.round(s*PROMOS[promo]/100*100)/100:0;
-function promoHTML(){return `<div class="fld"><label for="fPromo">Code promo</label><div class="promo"><input id="fPromo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Votre code" value="${promo||''}" ${promo?'disabled':''}><button id="pApply">${promo?'Retirer':'Appliquer'}</button></div><div class="pmsg" id="pMsg">${promo?`Code ${promo} : −${PROMOS[promo]} %`:''}</div></div>`;}
-function bindPromo(){$('pApply').onclick=()=>{if(promo){promo=null;renderDrawer();return;}const c=($('fPromo').value||'').trim().toUpperCase();if(PROMOS[c]){promo=c;renderDrawer();}else{$('pMsg').textContent=c?'Ce code n’est pas valable.':'Entrez un code.';$('pMsg').classList.add('err');}};$('fPromo').onkeydown=e=>{if(e.key==='Enter')$('pApply').click();};}
+const PPCT={};let promo=null; // codes promo : uniquement dans Cloudflare (variable PROMOS du serveur de paiement)
+const disc=s=>promo?Math.round(s*PPCT[promo]/100*100)/100:0;
+function promoHTML(){return `<div class="fld"><label for="fPromo">Code promo</label><div class="promo"><input id="fPromo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Votre code" value="${promo||''}" ${promo?'disabled':''}><button id="pApply">${promo?'Retirer':'Appliquer'}</button></div><div class="pmsg" id="pMsg">${promo?`Code ${promo} : −${PPCT[promo]} %`:''}</div></div>`;}
+function bindPromo(){$('pApply').onclick=()=>{if(promo){promo=null;renderDrawer();return;}const c=($('fPromo').value||'').trim().toUpperCase();const bad=t=>{$('pMsg').textContent=t;$('pMsg').classList.add('err');};if(!c){bad('Entrez un code.');return;}$('pApply').disabled=true;fetch(CHECKOUT_URL+'/promo?code='+encodeURIComponent(c)).then(r=>r.json()).then(d=>{if(d&&d.ok&&d.pct>0){PPCT[c]=d.pct;promo=c;renderDrawer();}else{$('pApply').disabled=false;bad('Ce code n’est pas valable.');}}).catch(()=>{$('pApply').disabled=false;bad('Vérification impossible, réessayez.');});};$('fPromo').onkeydown=e=>{if(e.key==='Enter')$('pApply').click();};}
 function renderDrawer(){
   const body=$('dBody'),foot=$('dFoot'),s=sub(),gift=s>=GIFT_AT;
   if(step==='pickup'){

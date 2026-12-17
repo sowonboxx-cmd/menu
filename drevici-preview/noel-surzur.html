@@ -799,8 +799,8 @@ const xq=id=>{const l=cart.find(l=>l.ref==='x:'+id);return l?l.qty:0};
 function xset(id,d){const e=EXTRAS.find(x=>x.id===id);let l=cart.find(l=>l.ref==='x:'+id);if(!l&&d>0){l={ref:'x:'+id,name:e.name,desc:e.cat==='r'?'Rillettes · le pot':"Tartare d'algues · le pot",price:e.price,qty:0};cart.push(l);}if(!l)return;l.qty+=d;if(l.qty<=0)cart.splice(cart.indexOf(l),1);save();render();renderDrawer();}
 const xstep=id=>{const q=xq(id);return q?`<div class="step"><button data-x="${id}" data-d="-1" aria-label="Retirer">−</button><span class="tab">${q}</span><button data-x="${id}" data-d="1" aria-label="Ajouter">+</button></div>`:`<button class="xadd" data-x="${id}" data-d="1">Ajouter</button>`;};
 // Codes promo (pour les potes) : CODE → remise en %
-const PROMOS={'POTES10':10};let promo=null;
-const disc=s=>promo?Math.round(s*PROMOS[promo]/100*100)/100:0;
+const PPCT={};let promo=null; // codes promo : uniquement dans Cloudflare (variable PROMOS du serveur de paiement)
+const disc=s=>promo?Math.round(s*PPCT[promo]/100*100)/100:0;
 function renderDrawer(){
   const body=$('dBody'),foot=$('dFoot'),s=sub();
   if(step==='extras'){
@@ -826,11 +826,11 @@ function renderDrawer(){
       <div class="fld"><label for="fName">Nom pour la commande</label><input id="fName" autocomplete="name" placeholder="Marie Le Goff" value="${pick.name||''}"></div>
       <div class="fld"><label for="fTel">Téléphone</label><input id="fTel" type="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${pick.tel||''}"></div>
       <div class="fld"><label for="fMail">Email pour le reçu</label><input id="fMail" type="email" autocomplete="email" placeholder="marie@exemple.fr" value="${pick.mail||''}"></div>
-      <div class="fld"><label for="fPromo">Code promo</label><div class="promo"><input id="fPromo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Votre code" value="${promo||''}" ${promo?'disabled':''}><button id="pApply">${promo?'Retirer':'Appliquer'}</button></div><div class="pmsg" id="pMsg">${promo?`Code ${promo} : −${PROMOS[promo]} %`:''}</div></div>`;
+      <div class="fld"><label for="fPromo">Code promo</label><div class="promo"><input id="fPromo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Votre code" value="${promo||''}" ${promo?'disabled':''}><button id="pApply">${promo?'Retirer':'Appliquer'}</button></div><div class="pmsg" id="pMsg">${promo?`Code ${promo} : −${PPCT[promo]} %`:''}</div></div>`;
     $('bk').onclick=()=>{step='extras';renderDrawer();};
     body.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{if(dayClosed(b.dataset.day))return;pick.day=b.dataset.day;renderDrawer();});
     body.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{pick.slot=b.dataset.slot;renderDrawer();});
-    $('pApply').onclick=()=>{if(promo){promo=null;renderDrawer();return;}const c=($('fPromo').value||'').trim().toUpperCase();if(PROMOS[c]){promo=c;renderDrawer();}else{$('pMsg').textContent=c?'Ce code n’est pas valable.':'Entrez un code.';$('pMsg').classList.add('err');}};
+    $('pApply').onclick=()=>{if(promo){promo=null;renderDrawer();return;}const c=($('fPromo').value||'').trim().toUpperCase();const bad=t=>{$('pMsg').textContent=t;$('pMsg').classList.add('err');};if(!c){bad('Entrez un code.');return;}$('pApply').disabled=true;fetch(CHECKOUT_URL+'/promo?code='+encodeURIComponent(c)).then(r=>r.json()).then(d=>{if(d&&d.ok&&d.pct>0){PPCT[c]=d.pct;promo=c;renderDrawer();}else{$('pApply').disabled=false;bad('Ce code n’est pas valable.');}}).catch(()=>{$('pApply').disabled=false;bad('Vérification impossible, réessayez.');});};
     $('fPromo').onkeydown=e=>{if(e.key==='Enter')$('pApply').click();};
     const dd=disc(s),pt=s-dd;
     foot.innerHTML=`${dd?`<div class="tot sm"><span>Code ${promo}</span><b class="tab">−${eur(dd)}</b></div>`:''}<div class="tot"><span>Total</span><b class="tab">${eur(pt)}</b></div><button class="cta wide" id="pay">Payer ${eur(pt)}</button><p class="small">Paiement sécurisé par Stripe · <a href="conditions-de-vente" target="_blank" rel="noopener" style="color:inherit">Conditions de vente</a></p>`;
