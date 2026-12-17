@@ -251,14 +251,16 @@ async function mails(env, o) {
   const wrap = inner => `<div style="background:#F6F1E7;padding:28px 16px;font-family:Inter,Arial,sans-serif;color:#0D255C"><div style="max-width:520px;margin:0 auto;background:#fff;border-radius:14px;padding:28px">${inner}</div></div>`;
   const send = (to, subject, html, replyTo) => fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST',
     headers: { 'api-key': env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ sender: { name: S.label, email: env.SENDER_EMAIL }, to: [{ email: to }], subject, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}) }) });
+    body: JSON.stringify({ sender: { name: S.label, email: env.SENDER_EMAIL }, to: [].concat(to).map(email => ({ email })), subject, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}) }) });
+  // NOTIFY_PARIS / NOTIFY_SURZUR : une ou plusieurs adresses séparées par des virgules
+  const shopList = String(env['NOTIFY_' + o.site.toUpperCase()] || '').split(/[\s,;]+/).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
   const jobs = [];
   if (o.email) jobs.push(send(o.email, `Votre commande de Noël ${o.id}`, wrap(
     `<p style="font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#D09D39;margin:0 0 6px">Commande ${o.id}</p>
      <h1 style="font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:26px;margin:0 0 12px">Merci, ${esc(String(o.name).split(' ')[0])}.</h1>
      <p style="margin:0 0 18px">${deliv ? `Votre commande sera livrée <b>${when}</b>, au ${esc(o.address)}.` : `Votre commande vous attend <b>${when}</b>, ${S.place}. Donnez simplement votre nom sur place.`}</p>${table}
-     <p style="font-size:13px;color:#6b7280;margin:18px 0 0">${o.site === 'surzur' ? 'Huîtres fermées, à emporter.' : ''} Une question ? Répondez à cet email.</p>`), env['NOTIFY_' + o.site.toUpperCase()]));
-  const shop = env['NOTIFY_' + o.site.toUpperCase()];
+     <p style="font-size:13px;color:#6b7280;margin:18px 0 0">${o.site === 'surzur' ? 'Huîtres fermées, à emporter.' : ''} Une question ? Répondez à cet email.</p>`), shopList[0]));
+  const shop = shopList.length ? shopList : null;
   if (shop) jobs.push(send(shop, `Noël${deliv ? ' · LIVRAISON' : ''} · ${o.pickup_day}/12 ${o.pickup_slot} · ${o.name} · ${e(o.amount_paid_cents ?? o.total_cents)}`, wrap(
     `<h1 style="font-family:'Playfair Display',Georgia,serif;font-weight:500;font-size:22px;margin:0 0 10px">Nouvelle commande ${o.id}</h1>
      <p style="margin:0 0 16px"><b>${esc(o.name)}</b> · ${esc(o.tel)}${o.email ? ' · ' + esc(o.email) : ''}<br>${deliv ? `<b>Livraison</b> ${when}<br>${esc(o.address)}` : `Retrait ${when}`}</p>${table}`), o.email));
