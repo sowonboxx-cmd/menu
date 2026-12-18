@@ -803,7 +803,7 @@ function xset(id,d){const e=EXTRAS.find(x=>x.id===id);let l=cart.find(l=>l.ref==
 const xstep=id=>{const q=xq(id);return q?`<div class="step"><button data-x="${id}" data-d="-1" aria-label="Retirer">−</button><span class="tab">${q}</span><button data-x="${id}" data-d="1" aria-label="Ajouter">+</button></div>`:`<button class="xadd" data-x="${id}" data-d="1">Ajouter</button>`;};
 // Codes promo (pour les potes) : CODE → remise en %
 const PPCT={};let promo=null; // codes promo : uniquement dans Cloudflare (variable PROMOS du serveur de paiement)
-const disc=s=>promo?Math.round(s*PPCT[promo]/100*100)/100:0;
+const disc=s=>promo&&PPCT[promo]>0?Math.round(s*PPCT[promo]/100*100)/100:0;
 function renderDrawer(){
   const body=$('dBody'),foot=$('dFoot'),s=sub();
   if(step==='extras'){
@@ -861,7 +861,7 @@ function pay(){
   const b=$('pay');b.disabled=true;b.textContent='Redirection vers le paiement…';
   const s=sub(),dd=disc(s);
   const simulate=()=>setTimeout(()=>{const o=({id:'DRS-'+pick.day+'12-'+String(Math.floor(1000+Math.random()*9000)),lines:cart.map(l=>({qty:l.qty,name:l.name,cents:Math.round(l.price*100)})),gift:false,promo,discount_cents:Math.round(dd*100),paid:Math.round((s-dd)*100),day:pick.day,slot:pick.slot,first:(pick.name||'').trim().split(' ')[0]});clearCart();done(o);},900);
-  try{sessionStorage.setItem('drv-sz-pick',JSON.stringify({pick,promo}))}catch(e){}
+  try{sessionStorage.setItem('drv-sz-pick',JSON.stringify({pick,promo,pct:promo?PPCT[promo]:0}))}catch(e){}
   fetch(CHECKOUT_URL+'/checkout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({site:'surzur',path:location.pathname,promo,pick,lines:cart.map(l=>({ref:l.ref,qty:l.qty}))})})
     .then(r=>r.json().catch(()=>({})).then(j=>{if(r.ok&&j.url){location.href=j.url;return;}if(SIMU&&(r.status===503||r.status===404))return simulate();payErr(j.error);}))
     .catch(()=>SIMU?simulate():payErr());
@@ -872,7 +872,7 @@ function retourStripe(){
   const q=new URLSearchParams(location.search),sid=q.get('paid');
   if(!sid&&!q.has('annule'))return;
   history.replaceState(null,'',location.pathname+location.hash);
-  if(q.has('annule')){try{const v=JSON.parse(sessionStorage.getItem('drv-sz-pick')||'null');if(v){pick=v.pick||pick;promo=v.promo||null;}}catch(e){}step='pickup';openDrawer();toast('Paiement annulé. Votre bourriche vous attend.');return;}
+  if(q.has('annule')){try{const v=JSON.parse(sessionStorage.getItem('drv-sz-pick')||'null');if(v){pick=v.pick||pick;promo=v.promo||null;if(promo){if(v.pct>0)PPCT[promo]=v.pct;else promo=null;}}}catch(e){}step='pickup';openDrawer();toast('Paiement annulé. Votre bourriche vous attend.');return;}
   step='done';$('dTitle').textContent='Paiement en cours…';$('dBody').innerHTML='<div class="done"><p>Un instant, on vérifie votre paiement.</p></div>';$('dFoot').innerHTML='';
   $('drawer').classList.add('open');$('scrim').classList.add('open');$('drawer').setAttribute('aria-hidden','false');
   const ask=(n)=>fetch(CHECKOUT_URL+'/order?session_id='+encodeURIComponent(sid)).then(r=>r.json()).then(o=>{
