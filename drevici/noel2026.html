@@ -712,6 +712,35 @@ html,body{touch-action:manipulation}
 .pmsg{font-size:13px;color:var(--navy);font-weight:600;margin-top:6px;min-height:1px}.pmsg.err{color:var(--red)}
 .tot.sm{font-size:14px;color:var(--navy);margin-bottom:4px}.tot.sm b{font-size:16px}
 .drawer:not(.open){box-shadow:none}
+/* Paiement par étapes */
+.psh{display:flex;align-items:center;gap:12px;margin:2px 0 10px}
+.psb{width:36px;height:36px;border-radius:50%;background:var(--paper);display:grid;place-items:center;color:var(--ink);flex:none}
+.psb svg{width:18px;height:18px}
+.psbar{flex:1;display:flex;gap:5px}.psbar i{flex:1;height:4px;border-radius:4px;background:rgba(13,37,92,.12);transition:background .25s}.psbar i.on{background:var(--gold,#D09D39)}
+.pst{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.psq{font-family:var(--f-text);font-weight:700;font-size:25px;line-height:1.15;letter-spacing:-.015em;color:var(--ink);margin:6px 0 6px}
+.pss{font-size:14px;color:var(--muted);margin:0 0 16px}
+.pso{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--paper);border-radius:16px;padding:16px;margin-bottom:10px;box-shadow:inset 0 0 0 2px transparent;transition:box-shadow .15s}
+.pso[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--navy)}
+.pso:disabled{opacity:.45;cursor:not-allowed}
+.psi{width:40px;height:40px;border-radius:12px;background:var(--bg);display:grid;place-items:center;color:var(--navy);flex:none}.psi svg{width:21px;height:21px}
+.psx{flex:1;min-width:0}.psx b{display:block;font-family:var(--f-text);font-weight:600;font-size:16px;color:var(--ink)}.psx small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.psp{font-weight:700;font-size:15px;color:var(--ink);white-space:nowrap}
+.psr{width:22px;height:22px;border-radius:50%;background:var(--bg);flex:none;position:relative}
+.pso[aria-pressed="true"] .psr{background:var(--navy)}.pso[aria-pressed="true"] .psr::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff}
+.psn{font-size:13px;color:var(--muted);text-align:center;margin:14px 0 0}.psn a{color:var(--navy);font-weight:600}
+.psg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.psl{background:var(--paper);border-radius:16px;padding:18px 8px;text-align:center}
+.psl b{display:block;font-family:var(--f-text);font-weight:600;font-size:20px;letter-spacing:-.01em;color:var(--ink);white-space:nowrap}
+.psl small{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
+.psl[aria-pressed="true"]{background:var(--navy)}.psl[aria-pressed="true"] b,.psl[aria-pressed="true"] small{color:#fff}
+.psc{background:var(--paper);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.pct{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:6px}
+.pct button{letter-spacing:0;text-transform:none;font-size:13px;color:var(--navy);font-weight:600}
+.pcl{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:14.5px;color:var(--ink)}.pcl b{font-weight:600;white-space:nowrap}
+.pcl.mut{color:var(--muted);font-size:13.5px}.pcl.ok{color:#2a6a35}
+#dFoot .tot b{font-family:var(--f-text);font-weight:700;letter-spacing:-.02em}
+#dFoot .cta:disabled{opacity:.35}
 </style>
 </head>
 <body>
@@ -1059,9 +1088,88 @@ const PPCT={};let promo=null; // codes promo : uniquement dans Cloudflare (varia
 const disc=s=>promo&&PPCT[promo]>0?Math.round(s*PPCT[promo]/100*100)/100:0;
 function promoHTML(){return `<div class="fld"><label for="fPromo">Code promo</label><div class="promo"><input id="fPromo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Votre code" value="${promo||''}" ${promo?'disabled':''}><button id="pApply">${promo?'Retirer':'Appliquer'}</button></div><div class="pmsg" id="pMsg">${promo?`Code ${promo} : −${PPCT[promo]} %`:''}</div></div>`;}
 function bindPromo(){$('pApply').onclick=()=>{if(promo){promo=null;renderDrawer();return;}const c=($('fPromo').value||'').trim().toUpperCase();const bad=t=>{$('pMsg').textContent=t;$('pMsg').classList.add('err');};if(!c){bad('Entrez un code.');return;}$('pApply').disabled=true;fetch(CHECKOUT_URL+'/promo?code='+encodeURIComponent(c)).then(r=>r.json()).then(d=>{if(d&&d.ok&&d.pct>0){PPCT[c]=d.pct;promo=c;renderDrawer();}else{$('pApply').disabled=false;bad('Ce code n’est pas valable.');}}).catch(()=>{$('pApply').disabled=false;bad('Vérification impossible, réessayez.');});};$('fPromo').onkeydown=e=>{if(e.key==='Enter')$('pApply').click();};}
+const PS_DELIVERY=true,PS_OTHERDAY=true,PS_PLACE='8 rue Biot, Paris 17e',PS_PLACE_SHORT='au 8 rue Biot',PS_BACK=()=>XV==='2'?'cart':'extras';
+// ===== Paiement par étapes : une question par écran =====
+let ps=0;
+const PS_ICON={
+  shop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v10h16V10"/><path d="M3 4h18l-1.5 6h-15z"/><path d="M10 20v-5h4v5"/></svg>',
+  truck:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h12v10H2z"/><path d="M14 9h4l3 3.5V16h-7"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'
+};
+const PS_DAYS=[['24','Jeudi 24 décembre'],['31','Jeudi 31 décembre']];
+const PS_SLOTS=[['10 h – 12 h','Matin'],['12 h – 14 h','Midi'],['14 h – 16 h','Après-midi'],['16 h – 18 h','Fin d’après-midi']];
+const psLiv=()=>PS_DELIVERY&&pick.mode==='livraison';
+function psList(){return (PS_DELIVERY?['mode']:[]).concat(psLiv()?['addr']:[],['day','slot','who','recap']);}
+const PS_META={mode:['Retrait ou livraison','Comment'],addr:['Livraison','Où livrer'],day:['Jour','Quel jour'],slot:['Créneau','À quelle heure'],who:['Coordonnées','Pour vous joindre'],recap:['Paiement','Vérifiez et payez']};
+const psAddrOk=()=>!psLiv()||((pick.addr||'').trim().length>4&&PARIS_ZIP.test((pick.zip||'').trim())&&(pick.city||'').trim().length>1);
+const psWhoOk=()=>(pick.name||'').trim().length>1&&(pick.tel||'').replace(/\D/g,'').length>=9;
+function psOk(k){return k==='mode'?!!pick.mode:k==='addr'?psAddrOk():k==='day'?!!pick.day&&!dayClosed(pick.day):k==='slot'?!!pick.slot:k==='who'?psWhoOk():true;}
+function psGo(k){const l=psList();const i=l.indexOf(k);if(i>=0){ps=i;renderDrawer();$('dBody').scrollTop=0;}}
+function psNext(){const l=psList();if(ps<l.length-1){ps++;renderDrawer();$('dBody').scrollTop=0;}}
+function psPrev(){if(ps>0){ps--;renderDrawer();}else{step=typeof PS_BACK==='function'?PS_BACK():PS_BACK;renderDrawer();}}
+const psq=s=>String(s||'').replace(/"/g,'&quot;');
+function psDayName(d){const x=PS_DAYS.find(a=>a[0]===d);return x?x[1]:'';}
+function renderPickup(body,foot,s){
+  if(PS_DELIVERY&&!pick.mode)pick.mode='retrait';
+  if(pick.day&&dayClosed(pick.day))pick.day=null;
+  const L=psList();if(ps>=L.length)ps=L.length-1;if(ps<0)ps=0;
+  // on ne saute pas une étape incomplète
+  for(let i=0;i<ps;i++)if(!psOk(L[i])){ps=i;break;}
+  const k=L[ps],[title,lab]=PS_META[k];
+  $('dTitle').textContent=title;
+  let h=`<div class="psh"><button class="psb" id="psBack" aria-label="Retour">${PS_ICON.back}</button><div class="psbar">${L.map((_,i)=>`<i class="${i<=ps?'on':''}"></i>`).join('')}</div></div><div class="pst">Étape ${ps+1} sur ${L.length} · ${lab}</div>`;
+  let ft='';const cont=(ok,id)=>`<button class="cta wide" id="${id||'psNext'}" ${ok?'':'disabled'}>Continuer</button>`;
+  if(k==='mode'){
+    h+=`<h2 class="psq">Retrait ou livraison ?</h2><p class="pss">Choisissez, on passe à la suite.</p>
+      <button class="pso" data-mode="retrait" aria-pressed="${pick.mode==='retrait'}"><span class="psi">${PS_ICON.shop}</span><span class="psx"><b>Retrait au restaurant</b><small>${PS_PLACE}</small></span><span class="psp">Offert</span></button>
+      <button class="pso" data-mode="livraison" aria-pressed="${pick.mode==='livraison'}"><span class="psi">${PS_ICON.truck}</span><span class="psx"><b>Livraison à domicile</b><small>Dans tout Paris, du 75001 au 75020</small></span><span class="psp tab">${eur(DELIV)}</span></button>`;
+    ft=cont(true);
+  }else if(k==='addr'){
+    h+=`<h2 class="psq">Où livrer ?</h2><p class="pss">Livraison dans tout Paris, du 75001 au 75020.</p>
+      <div class="fld"><label for="fAddr">Adresse</label><input id="fAddr" autocomplete="street-address" placeholder="12 rue de Lévis" value="${psq(pick.addr)}"></div>
+      <div class="fld two"><div><label for="fZip">Code postal</label><input id="fZip" inputmode="numeric" autocomplete="postal-code" placeholder="75017" value="${psq(pick.zip)}"></div><div><label for="fCity">Ville</label><input id="fCity" autocomplete="address-level2" placeholder="Paris" value="${psq(pick.city)}"></div></div><p class="dl zerr" id="zipErr" ${/^\d{5}$/.test((pick.zip||'').trim())&&!PARIS_ZIP.test((pick.zip||'').trim())?'':'hidden'}>Nous livrons uniquement dans Paris, du 75001 au 75020.</p>
+      <div class="fld"><label for="fNote">Code d'accès, étage</label><input id="fNote" autocomplete="off" placeholder="Code 1234B, 3e étage" value="${psq(pick.note)}"></div>
+      <div class="fld"><label for="fInfo">Informations complémentaires</label><textarea id="fInfo" rows="2" placeholder="Interphone au nom de…, sonner deux fois…">${esc2(pick.info||'')}</textarea></div>`;
+    ft=cont(psAddrOk());
+  }else if(k==='day'){
+    h+=`<h2 class="psq">Quel jour ?</h2><p class="pss">${psLiv()?'Livraison':'Retrait'} le jour de la fête.</p>`+PS_DAYS.map(d=>{const off=dayClosed(d[0]);return `<button class="pso" data-day="${d[0]}" aria-pressed="${!off&&pick.day===d[0]}" ${off?'disabled':''}><span class="psi">${PS_ICON.cal}</span><span class="psx"><b>${d[1]}</b><small>${off?'Commandes closes':'Commandez avant le '+DEADLINES[d[0]][1]}</small></span><span class="psr"></span></button>`;}).join('')+(PS_OTHERDAY?`<p class="psn">Un autre jour ? C'est possible sous conditions : <a href="tel:+33602634929">06&nbsp;02&nbsp;63&nbsp;49&nbsp;29</a></p>`:'');
+    ft=cont(psOk('day'));
+  }else if(k==='slot'){
+    h+=`<h2 class="psq">À quelle heure ?</h2><p class="pss">${psDayName(pick.day)}, ${psLiv()?'livraison chez vous':PS_PLACE_SHORT}.</p><div class="psg">`+PS_SLOTS.map(t=>`<button class="psl" data-slot="${t[0]}" aria-pressed="${pick.slot===t[0]}"><b>${t[0]}</b><small>${t[1]}</small></button>`).join('')+`</div>`;
+    ft=cont(!!pick.slot);
+  }else if(k==='who'){
+    h+=`<h2 class="psq">Vos coordonnées</h2><p class="pss">Pour le reçu, et pour vous joindre le jour J si besoin.</p>
+      <div class="fld"><label for="fName">Nom pour la commande</label><input id="fName" autocomplete="name" placeholder="Marie Le Goff" value="${psq(pick.name)}"></div>
+      <div class="fld"><label for="fTel">Téléphone</label><input id="fTel" type="tel" autocomplete="tel" placeholder="06 12 34 56 78" value="${psq(pick.tel)}"></div>
+      <div class="fld"><label for="fMail">Email pour le reçu</label><input id="fMail" type="email" autocomplete="email" placeholder="marie@exemple.fr" value="${psq(pick.mail)}"></div>`;
+    ft=cont(psWhoOk());
+  }else{
+    const gift=typeof GIFT_AT!=='undefined'&&s>=GIFT_AT;
+    const fe=typeof fee==='function'?fee():0;
+    h+=`<h2 class="psq">On récapitule</h2>
+      <div class="psc"><div class="pct">Votre bourriche<button data-go="cart">Modifier</button></div>${cart.map(l=>`<div class="pcl"><span>${l.qty>1?l.qty+' × ':''}${l.name}</span><b class="tab">${eur(l.price*l.qty)}</b></div>`).join('')}${gift?`<div class="pcl ok"><span>Six huîtres n°3</span><b>Offertes</b></div>`:''}${fe?`<div class="pcl"><span>Livraison à domicile</span><b class="tab">${eur(fe)}</b></div>`:''}</div>
+      <div class="psc"><div class="pct">${psLiv()?'Livraison':'Retrait'}<button data-go="day">Modifier</button></div><div class="pcl"><span>${psDayName(pick.day)} · ${pick.slot||''}</span></div><div class="pcl mut"><span>${psLiv()?esc2([pick.addr,((pick.zip||'')+' '+(pick.city||'')).trim()].filter(Boolean).join(', ')):PS_PLACE}</span></div>${psLiv()&&pick.note?`<div class="pcl mut"><span>${esc2(pick.note)}</span></div>`:''}</div>
+      <div class="psc"><div class="pct">Vos coordonnées<button data-go="who">Modifier</button></div><div class="pcl"><span>${esc2((pick.name||'').trim())} · ${esc2(pick.tel||'')}</span></div>${pick.mail?`<div class="pcl mut"><span>${esc2(pick.mail)}</span></div>`:''}</div>`+promoHTML();
+    const dd=disc(s),pt=s-dd+fe;
+    ft=`${dd?`<div class="tot sm"><span>Code ${promo}</span><b class="tab">−${eur(dd)}</b></div>`:''}<div class="tot"><span>Total</span><b class="tab">${eur(pt)}</b></div><button class="cta wide" id="pay">Payer ${eur(pt)}</button><p class="small">Paiement sécurisé par Stripe · <a href="conditions-de-vente" target="_blank" rel="noopener" style="color:inherit">Conditions de vente</a></p>`;
+  }
+  body.innerHTML=h;foot.innerHTML=ft;
+  $('psBack').onclick=psPrev;
+  const nx=$('psNext');if(nx)nx.onclick=()=>{if(psOk(k))psNext();};
+  const auto=()=>setTimeout(psNext,220);
+  body.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{pick.mode=b.dataset.mode;renderDrawer();auto();});
+  body.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{if(dayClosed(b.dataset.day))return;pick.day=b.dataset.day;renderDrawer();auto();});
+  body.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{pick.slot=b.dataset.slot;renderDrawer();auto();});
+  body.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const g=b.dataset.go;if(g==='cart'){step='cart';ps=0;renderDrawer();}else psGo(g);});
+  if(k==='addr'){[['fAddr','addr'],['fZip','zip'],['fCity','city'],['fNote','note'],['fInfo','info']].forEach(([id,kk])=>{$(id).oninput=e=>{pick[kk]=e.target.value;if(kk==='zip'){const z=pick.zip.trim();$('zipErr').hidden=!(/^\d{5}$/.test(z)&&!PARIS_ZIP.test(z));}$('psNext').disabled=!psAddrOk();};});}
+  if(k==='who'){[['fName','name'],['fTel','tel'],['fMail','mail']].forEach(([id,kk])=>{$(id).oninput=e=>{pick[kk]=e.target.value;$('psNext').disabled=!psWhoOk();};});}
+  if(k==='recap'){bindPromo();$('pay').onclick=pay;}
+}
 function renderDrawer(){
   const body=$('dBody'),foot=$('dFoot'),s=sub(),gift=s>=GIFT_AT;
-  if(step==='pickup'){
+  if(step==='pickup'){renderPickup(body,foot,s);return;}
+  if(step==='pickupOld'){
     $('dTitle').textContent=pick.mode==='livraison'?'Livraison':'Retrait';if(pick.day&&dayClosed(pick.day))pick.day=null;
     const days=[['24','Jeudi 24 décembre'],['31','Jeudi 31 décembre']];
     const slots=['10 h – 12 h','12 h – 14 h','14 h – 16 h','16 h – 18 h'];
@@ -1102,7 +1210,7 @@ function renderDrawer(){
       xg.addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;sx=null;if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.3)return;const nc=dx<0?'a':'r';if(nc===xcat)return;xcat=nc;renderDrawer();const g=$('xgrid');if(g)g.animate([{opacity:0,transform:`translateX(${dx<0?40:-40}px)`},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});},{passive:true});}
     const n=EXTRAS.reduce((a,x)=>a+xq(x.id),0);
     foot.innerHTML=`<div class="tot"><span>Total</span><b class="tab">${eur(s)}</b></div><button class="cta wide" id="next">${n?`Continuer avec ${n} pot${n>1?'s':''}`:'Non merci, choisir le retrait'}</button>`;
-    $('next').onclick=()=>{step='pickup';renderDrawer();};return;
+    $('next').onclick=()=>{step='pickup';ps=0;renderDrawer();};return;
   }
   $('dTitle').textContent='Votre bourriche';
   if(!cart.length){
@@ -1147,7 +1255,7 @@ function retourStripe(){
   const q=new URLSearchParams(location.search),sid=q.get('paid');
   if(!sid&&!q.has('annule'))return;
   history.replaceState(null,'',location.pathname+location.hash);
-  if(q.has('annule')){try{const v=JSON.parse(sessionStorage.getItem('drv-noel-pick')||'null');if(v){pick=v.pick||pick;promo=v.promo||null;if(promo){if(v.pct>0)PPCT[promo]=v.pct;else promo=null;}}}catch(e){}step='pickup';openDrawer();toast('Paiement annulé. Votre bourriche vous attend.');return;}
+  if(q.has('annule')){try{const v=JSON.parse(sessionStorage.getItem('drv-noel-pick')||'null');if(v){pick=v.pick||pick;promo=v.promo||null;if(promo){if(v.pct>0)PPCT[promo]=v.pct;else promo=null;}}}catch(e){}step='pickup';ps=99;openDrawer();toast('Paiement annulé. Votre bourriche vous attend.');return;}
   step='done';$('dTitle').textContent='Paiement en cours…';$('dBody').innerHTML='<div class="done"><p>Un instant, on vérifie votre paiement.</p></div>';$('dFoot').innerHTML='';
   $('drawer').classList.add('open');$('scrim').classList.add('open');$('drawer').setAttribute('aria-hidden','false');
   const ask=(n)=>fetch(CHECKOUT_URL+'/order?session_id='+encodeURIComponent(sid)).then(r=>r.json()).then(o=>{
@@ -1169,7 +1277,7 @@ function done(o){
   $('fin').onclick=()=>{step='cart';render();closeDrawer();};
 }
 function openDrawer(){clearTimeout(tT);$('toast').classList.remove('show');if(step==='done')step='cart';renderDrawer();$('drawer').classList.add('open');$('scrim').classList.add('open');$('drawer').setAttribute('aria-hidden','false');}
-function closeDrawer(){$('drawer').classList.remove('open');$('scrim').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');if(step==='pickup')step='cart';}
+function closeDrawer(){ps=0;$('drawer').classList.remove('open');$('scrim').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');if(step==='pickup')step='cart';}
 $('cartBtn').onclick=openDrawer;$('dClose').onclick=closeDrawer;$('scrim').onclick=closeDrawer;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});
 // Toucher le plateau affiche ou masque le détail (mobile, plateaux tout faits)
