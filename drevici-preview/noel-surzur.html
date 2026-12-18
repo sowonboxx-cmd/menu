@@ -833,7 +833,7 @@ const xstep=id=>{const q=xq(id);return q?`<div class="step"><button data-x="${id
 // Codes promo (pour les potes) : CODE → remise en %
 const PPCT={};let promo=null; // codes promo : uniquement dans Cloudflare (variable PROMOS du serveur de paiement)
 const disc=s=>promo&&PPCT[promo]>0?Math.round(s*PPCT[promo]/100*100)/100:0;
-const PS_DELIVERY=false,PS_OTHERDAY=false,PS_PLACE='Route de Pentès, 56450 Surzur',PS_PLACE_SHORT='à Pentès, Surzur',PS_BACK='extras',DELIV=0,PARIS_ZIP=/^$/;
+const PS_DELIVERY=false,PS_OTHERDAY=false,PS_PLACE='Route de Pentès, 56450 Surzur',PS_PLACE_SHORT='à Pentès, Surzur',PS_BACK='cart',DELIV=0,PARIS_ZIP=/^$/;
 const esc2=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function promoHTML(){return `<div class="fld"><label for="fPromo">Code promo</label><div class="promo"><input id="fPromo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Votre code" value="${promo||''}" ${promo?'disabled':''}><button id="pApply">${promo?'Retirer':'Appliquer'}</button></div><div class="pmsg" id="pMsg">${promo?`Code ${promo} : −${PPCT[promo]} %`:''}</div></div>`;}
 function bindPromo(){$('pApply').onclick=()=>{if(promo){promo=null;renderDrawer();return;}const c=($('fPromo').value||'').trim().toUpperCase();const bad=t=>{$('pMsg').textContent=t;$('pMsg').classList.add('err');};if(!c){bad('Entrez un code.');return;}$('pApply').disabled=true;fetch(CHECKOUT_URL+'/promo?code='+encodeURIComponent(c)).then(r=>r.json()).then(d=>{if(d&&d.ok&&d.pct>0){PPCT[c]=d.pct;promo=c;renderDrawer();}else{$('pApply').disabled=false;bad('Ce code n’est pas valable.');}}).catch(()=>{$('pApply').disabled=false;bad('Vérification impossible, réessayez.');});};$('fPromo').onkeydown=e=>{if(e.key==='Enter')$('pApply').click();};}
@@ -957,7 +957,7 @@ function renderDrawer(){
   body.innerHTML='<div class="lines">'+cart.map((l,i)=>`<div class="line"><div class="ln">${l.name}${l.qty>1?` <span style="color:var(--gold)">×${l.qty}</span>`:''}</div><div class="lp tab">${eur(l.price*l.qty)}</div><div class="ld">${l.desc}</div><div class="lq"><div class="step"><button data-i="${i}" data-d="-1" aria-label="Retirer">−</button><span class="tab">${l.qty}</span><button data-i="${i}" data-d="1" aria-label="Ajouter">+</button></div></div></div>`).join('')+'</div>';
   body.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const l=cart[+b.dataset.i];l.qty+=+b.dataset.d;if(l.qty<=0)cart.splice(+b.dataset.i,1);save();render();renderDrawer();});
   foot.innerHTML=`<div class="tot"><span>Total</span><b class="tab">${eur(s)}</b></div><button class="cta wide" id="next">Choisir le retrait</button>`;
-  $('next').onclick=()=>{step='extras';renderDrawer();};
+  $('next').onclick=()=>{step='pickup';ps=0;renderDrawer();};
 }
 // Paiement Stripe : le worker paiement.beltab.app recalcule les prix et ouvre la page de paiement Stripe.
 // Tant que Stripe n'est pas branché, la preview simule le paiement (jamais le site en ligne).
