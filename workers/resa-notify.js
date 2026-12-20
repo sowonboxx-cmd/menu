@@ -435,7 +435,8 @@ async function contactMessage(env, b) {
 }
 // ── Demandes : chaque geste est signé (qui, quand) ; la réponse part au nom du resto, signée par la personne ──
 // Copies de test (préview) + établissements passés au nouveau Messages (Drevici Paris et Surzur, publié le 11/12/2026).
-const APP_ADMIN = { 'drevici-paris': 'https://drevici.beltab.app/admin', 'drevici-surzur': 'https://drevici-surzur.beltab.app/admin' };
+// Liens « Voir la réservation » des emails : le domaine du restaurant, là où l'équipe est connectée (Will, 20/12/2026).
+const APP_ADMIN = { 'drevici-paris': 'https://drevicioyster.com/paris/admin', 'drevici-surzur': 'https://drevicioyster.com/surzur/admin' };
 const appLink = (slug, hash) => /-test$/.test(slug) ? `https://drevici-preview.beltab.app/admin${hash}` : APP_ADMIN[slug] ? APP_ADMIN[slug] + hash : '';
 // Adresse de réponse propre à chaque conversation : repondre+<m|r|i>.<…>.<signature>@beltab.app
 // (sous-adressage Cloudflare : une seule règle « repondre » envoie tout vers ce Worker).
