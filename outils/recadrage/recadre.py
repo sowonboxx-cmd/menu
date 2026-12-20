@@ -4,85 +4,83 @@
 Usage :
     python3 outils/recadrage/recadre.py <dossier des photos retouchées> [--sortie <dossier>] [--formats 3:4,4:5]
 
-Pour chaque photo, l'outil repère le plat (là où il y a de la couleur, du détail, plutôt vers le centre),
-puis découpe la plus grande image possible au bon format, centrée sur le plat, en gardant la pleine résolution.
+Pour chaque photo, l'outil repère le plat (ce qui se détache du fond), puis sort une image au bon format,
+centrée sur le plat, en pleine résolution.
 
 Il écrit :
     <sortie>/Format 3-4/<nom>.jpg
     <sortie>/Format 4-5/<nom>.jpg
-    <sortie>/planche.jpg   : toutes les photos avec le cadre de chaque format, à regarder avant de livrer (2 minutes)
-    <sortie>/a-verifier.txt : les photos où le plat touche le bord du cadre (à recadrer à la main)
+    <sortie>/planche.jpg   : toutes les photos, dans chaque format, à regarder avant de livrer (2 minutes)
+    <sortie>/a-verifier.txt : les photos au fond décoré, où le fond a été prolongé en flou
+
+Règle (Will, 20/12) : le plat n'est JAMAIS coupé. S'il tient dans le format, on recadre autour de lui, avec de la marge.
+Sinon, on agrandit l'image : fond uni → prolongé de la même couleur ; fond décoré → photo floutée en fond, à vérifier.
+À la prise de vue : laisser de la marge autour du plat.
 
 Les originales et les retouchées ne sont pas touchées : on les livre telles quelles, à côté.
 """
 import argparse, os, sys
 import numpy as np
-from PIL import Image, ImageOps, ImageDraw, ImageFont
+from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter
 
 EXT = ('.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff')
-COULEURS = {'3:4': (198, 162, 74), '4:5': (16, 40, 94)}
 
 
-def carte_du_plat(img):
-    """Carte d'intérêt (0 à 1) sur une petite version de l'image : couleur + détail + léger poids au centre."""
-    petit = img.copy()
-    petit.thumbnail((420, 420))
-    a = np.asarray(petit.convert('RGB')).astype(np.float32) / 255
-    hsv = np.asarray(petit.convert('HSV')).astype(np.float32) / 255
-    sat = hsv[..., 1]
-    gris = a.mean(axis=2)
-    gx = np.abs(np.diff(gris, axis=1, append=gris[:, -1:]))
-    gy = np.abs(np.diff(gris, axis=0, append=gris[-1:, :]))
-    detail = gx + gy
-    detail = detail / (detail.max() + 1e-6)
-    # Un fond uni (nappe, table, mur) a peu de détail et une couleur proche de la moyenne des bords.
-    bords = np.concatenate([a[:8].reshape(-1, 3), a[-8:].reshape(-1, 3), a[:, :8].reshape(-1, 3), a[:, -8:].reshape(-1, 3)])
-    fond = np.median(bords, axis=0)
-    ecart = np.sqrt(((a - fond) ** 2).sum(axis=2))
-    ecart = ecart / (ecart.max() + 1e-6)
-    h, w = gris.shape
-    yy, xx = np.mgrid[0:h, 0:w]
-    centre = np.exp(-(((xx - w / 2) / (w * 0.45)) ** 2 + ((yy - h / 2) / (h * 0.45)) ** 2))
-    carte = (0.35 * sat + 0.35 * detail + 0.30 * ecart) * (0.55 + 0.45 * centre)
-    # On ne garde que le plus intéressant (20 %).
-    seuil = np.quantile(carte, 0.80)
-    carte = np.where(carte >= seuil, carte, 0)
-    return carte, petit.size
-
-
-def cadre(img, ratio):
-    """Le plus grand cadre au format ratio (largeur / hauteur), centré sur le plat, dans l'image."""
+def analyse(img):
+    """Repère le plat et le fond sur une petite version de l'image.
+    Renvoie la boîte du plat (en pixels de la vraie image), la couleur du fond, et si le fond est uni."""
     W, H = img.size
-    carte, (pw, ph) = carte_du_plat(img)
-    total = carte.sum()
-    if total <= 0:
-        cx, cy = W / 2, H / 2
-        boite = (0, 0, W, H)
+    petit = img.copy()
+    petit.thumbnail((480, 480))
+    a = np.asarray(petit.convert('RGB')).astype(np.float32) / 255
+    h, w = a.shape[:2]
+    k = max(4, min(h, w) // 40)
+    bords = np.concatenate([a[:k].reshape(-1, 3), a[-k:].reshape(-1, 3), a[:, :k].reshape(-1, 3), a[:, -k:].reshape(-1, 3)])
+    fond = np.median(bords, axis=0)
+    uni = float(np.abs(bords - fond).mean()) < 0.045
+    ecart = np.sqrt(((a - fond) ** 2).sum(axis=2))
+    masque = ecart > (0.10 if uni else 0.0)
+    ys, xs = np.nonzero(masque)
+    if not len(xs) or not uni:
+        boite = (0, 0, W, H)                       # fond chargé : on garde toute la photo
     else:
-        ys, xs = np.nonzero(carte)
-        poids = carte[ys, xs]
-        sx, sy = W / pw, H / ph
-        cx = float((xs * poids).sum() / poids.sum()) * sx
-        cy = float((ys * poids).sum() / poids.sum()) * sy
-        # Boîte du plat : on écarte les 3 % de points les plus isolés de chaque côté.
-        x0, x1 = np.quantile(xs, [0.03, 0.97]) * sx
-        y0, y1 = np.quantile(ys, [0.03, 0.97]) * sy
-        boite = (x0, y0, x1, y1)
-    if W / H > ratio:
-        ch, cw = H, H * ratio
+        x0, x1 = np.quantile(xs, [0.005, 0.995]); y0, y1 = np.quantile(ys, [0.005, 0.995])
+        sx, sy = W / w, H / h
+        m = 0.05 * max(W, H)                       # marge autour du plat
+        boite = (max(0, x0 * sx - m), max(0, y0 * sy - m), min(W, (x1 + 1) * sx + m), min(H, (y1 + 1) * sy + m))
+    return boite, tuple(int(c * 255) for c in fond), uni
+
+
+def cadre(img, ratio, info):
+    """Une image au format ratio (largeur / hauteur) qui contient TOUT le plat. Jamais de plat coupé :
+    si le plat ne tient pas dans un recadrage, on agrandit l'image en prolongeant le fond."""
+    W, H = img.size
+    (x0, y0, x1, y1), couleur, uni = info
+    bw, bh = x1 - x0, y1 - y0
+    bx, by = (x0 + x1) / 2, (y0 + y1) / 2
+    cw, ch = (H * ratio, H) if W / H > ratio else (W, W / ratio)
+    if bw <= cw + 0.5 and bh <= ch + 0.5:
+        # Le plat tient : on garde le plus grand cadre possible, centré sur le plat.
+        left = min(max(bx - cw / 2, 0), W - cw); top = min(max(by - ch / 2, 0), H - ch)
+        c = (round(left), round(top), round(left + cw), round(top + ch))
+        return img.crop(c), c, False
+    # Le plat ne tient pas : cadre plus grand que la photo, centré sur le plat, le reste en fond.
+    fw = max(bw, bh * ratio, cw); fh = fw / ratio
+    if fh < bh: fh = bh; fw = fh * ratio
+    left, top = bx - fw / 2, by - fh / 2
+    # On garde le plus possible de la vraie photo dans le cadre.
+    left = min(max(left, W - fw), 0) if fw >= W else min(max(left, 0), W - fw)
+    top = min(max(top, H - fh), 0) if fh >= H else min(max(top, 0), H - fh)
+    fw, fh, left, top = round(fw), round(fh), round(left), round(top)
+    if uni:
+        toile = Image.new('RGB', (fw, fh), couleur)
     else:
-        cw, ch = W, W / ratio
-    # Centre du cadre : entre le centre de gravité du plat et le centre de sa boîte.
-    bx, by = (boite[0] + boite[2]) / 2, (boite[1] + boite[3]) / 2
-    mx, my = (cx + bx) / 2, (cy + by) / 2
-    left = min(max(mx - cw / 2, 0), W - cw)
-    top = min(max(my - ch / 2, 0), H - ch)
-    c = (round(left), round(top), round(left + cw), round(top + ch))
-    # Le plat touche-t-il le bord du cadre (alors qu'il ne touche pas le bord de la photo) ?
-    marge = 0.02 * max(W, H)
-    coupe = ((boite[0] < c[0] - marge and c[0] > 0) or (boite[2] > c[2] + marge and c[2] < W) or
-             (boite[1] < c[1] - marge and c[1] > 0) or (boite[3] > c[3] + marge and c[3] < H))
-    return c, coupe
+        # Fond chargé (décoration) : la photo floutée en fond, comme Instagram. À vérifier à l'œil.
+        z = max(fw / W, fh / H)
+        toile = img.resize((round(W * z), round(H * z))).filter(ImageFilter.GaussianBlur(max(fw, fh) / 40))
+        toile = toile.crop(((toile.width - fw) // 2, (toile.height - fh) // 2, (toile.width - fw) // 2 + fw, (toile.height - fh) // 2 + fh))
+    toile.paste(img, (-left, -top))
+    return toile, (left, top, left + fw, top + fh), not uni
 
 
 def main():
@@ -106,37 +104,36 @@ def main():
     for nom in fichiers:
         img = ImageOps.exif_transpose(Image.open(os.path.join(src, nom))).convert('RGB')
         base = os.path.splitext(nom)[0]
-        v = img.copy()
-        v.thumbnail((360, 360))
-        sx = v.size[0] / img.size[0]
-        dr = ImageDraw.Draw(v)
+        info = analyse(img)
+        sorties = []
         for f, r, d in formats:
-            c, coupe = cadre(img, r)
-            img.crop(c).save(os.path.join(d, base + '.jpg'), quality=93, subsampling=0)
-            dr.rectangle([c[0] * sx, c[1] * sx, c[2] * sx - 1, c[3] * sx - 1], outline=COULEURS.get(f, (200, 0, 0)), width=3)
-            if coupe:
-                alertes.append(f'{nom} : le plat touche le bord du cadre {f}')
-        vignettes.append((nom, v))
+            out, c, verifier = cadre(img, r, info)
+            out.save(os.path.join(d, base + '.jpg'), quality=93, subsampling=0)
+            v = out.copy(); v.thumbnail((180, 230)); sorties.append((f, v))
+            if verifier:
+                alertes.append(f'{nom} ({f}) : fond décoré, prolongé en flou, à regarder')
+        vignettes.append((nom, sorties))
         print('ok', nom)
-    # Planche : 4 photos par ligne, le nom dessous.
-    col, cel, lh = 4, 380, 26
+    # Planche : chaque photo avec ses formats côte à côte, telles qu'elles seront livrées.
+    col, cw_, chh, lh = 3, 400, 240, 26
     lignes = (len(vignettes) + col - 1) // col
-    planche = Image.new('RGB', (col * cel, lignes * (cel + lh) + 40), (246, 244, 240))
+    planche = Image.new('RGB', (col * cw_, lignes * (chh + lh) + 40), (246, 244, 240))
     d = ImageDraw.Draw(planche)
     try:
-        police = ImageFont.truetype('DejaVuSans.ttf', 14)
+        police = ImageFont.truetype('DejaVuSans.ttf', 13)
     except OSError:
         police = ImageFont.load_default()
-    d.text((12, 12), 'Cadres : doré = 3:4, bleu = 4:5', fill=(60, 60, 60), font=police)
-    for i, (nom, v) in enumerate(vignettes):
-        x, y = (i % col) * cel + 10, 40 + (i // col) * (cel + lh)
-        planche.paste(v, (x + (360 - v.size[0]) // 2, y + (360 - v.size[1]) // 2))
-        d.text((x, y + 362), nom[:44], fill=(60, 60, 60), font=police)
+    d.text((12, 12), 'Ce qui sera livré : ' + ', '.join(f for f, _, _ in formats), fill=(60, 60, 60), font=police)
+    for i, (nom, sorties) in enumerate(vignettes):
+        x, y = (i % col) * cw_ + 10, 40 + (i // col) * (chh + lh)
+        for j, (f, v) in enumerate(sorties):
+            planche.paste(v, (x + j * 190, y))
+        d.text((x, y + 232), nom[:52], fill=(60, 60, 60), font=police)
     planche.save(os.path.join(dst, 'planche.jpg'), quality=88)
     with open(os.path.join(dst, 'a-verifier.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(alertes) + ('\n' if alertes else 'Rien à vérifier.\n'))
     print(f'\n{len(fichiers)} photos, {len(formats)} formats → {dst}')
-    print(f'{len(alertes)} cadre(s) à vérifier' if alertes else 'Aucun cadre à vérifier')
+    print(f'{len(alertes)} image(s) à regarder' if alertes else 'Rien à regarder de près')
 
 
 if __name__ == '__main__':
