@@ -20,7 +20,7 @@ Au rendez-vous, on ne montre **que ces trois blocs**. Tout le reste existe, mais
 
 - **À côté, jamais dans les offres principales** : **Chef** (29 € / mois, la fiche beltab.com, porte d'entrée des indépendants) et **Local** (49 € / mois, petits restaurants de quartier). Présentés à part, sur le site corpo et en rendez-vous si besoin.
 - **Studio Tensai** (logo animé, identité, mascotte, DA, personnalisation) : **toujours sur devis**, jamais dans la grille client. Les prix des sections 4 à 6 servent de base interne aux devis.
-- **Avis Google : inclus dans toutes les formules** (Local, Starter, Pro, Master), sans supplément (Will, 20/12) : QR code à la caisse qui ouvre directement la fenêtre d'avis Google, et le même lien envoyé après la visite. Plus vendu à part. **Le support à la caisse avec une image designée ou la mascotte du restaurant : Pro et Master seulement** ; Local et Starter ont le QR code simple (Will, 20/12). Détail dans le HQ, Prochaines fonctionnalités.
+- **Avis Google : inclus dans toutes les formules** (Local, Starter, Pro, Master), sans supplément (Will, 20/12) : QR code à la caisse qui ouvre directement la fenêtre d'avis Google, et le même lien envoyé après la visite. Plus vendu à part. **Le support à la caisse avec une image designée ou la mascotte du restaurant : Pro et Master seulement** ; Local et Starter ont le QR code simple (Will, 20/12). **Réponses automatiques aux avis Google : Pro et Master seulement** (Will, 20/12). Détail dans le HQ, Prochaines fonctionnalités.
 
 ---
 
