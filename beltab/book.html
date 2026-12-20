@@ -66,6 +66,7 @@ body{background:var(--bg);font-family:'Inter',sans-serif;font-weight:400;font-si
 .cal-arr{width:32px;height:32px;border-radius:var(--rs);border:1px solid var(--border);background:none;cursor:pointer;font-size:15px;color:var(--text2);display:flex;align-items:center;justify-content:center;transition:background .15s}
 .cal-arr:hover{background:#f5f5f3}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.season-note{background:#eef2f9;color:var(--navy);border-radius:14px;padding:14px 16px;margin:0 0 14px;line-height:1.4}.season-note b{display:block;font-size:15px;margin-bottom:2px}.season-note span{font-size:13.5px;opacity:.85}
 .cal-dh{text-align:center;font-size:10px;color:var(--text3);padding:4px 0;letter-spacing:.06em}
 .cal-d{aspect-ratio:1;border-radius:var(--rs);display:flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer;color:var(--text);border:1px solid transparent;transition:all .12s}
 .cal-d:hover:not(.past):not(.empty):not(.closed){border-color:var(--navy);color:var(--navy)}
@@ -203,6 +204,7 @@ html.beltab .header,html.beltab .admin-sticky{display:none!important}
 
   <!-- DATE panel -->
   <div class="panel" id="panelDate">
+    <div class="season-note" id="seasonNote" hidden><b>Fermé pour la saison</b><span id="seasonTxt"></span></div>
     <div class="cal-nav">
       <button class="cal-arr" onclick="chMo(-1)">‹</button>
       <span class="cal-mo" id="calMo"></span>
@@ -1251,7 +1253,19 @@ updateSegLabels();
 // known — the initial render above already shows something instantly
 // (nothing blocked yet), this just narrows it down a moment later if the
 // admin has locked any days.
-loadBlockedDates().then(() => renderCal());
+loadBlockedDates().then(() => { seasonNote(); renderCal(); });
+// Fermeture longue (Will, 20/12/2026 : Surzur fermé l'hiver) : si aujourd'hui et les 14 jours suivants sont bloqués
+// dans l'admin, on prévient en haut du calendrier et on l'ouvre directement sur le mois de réouverture.
+function seasonNote() {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  let n = 0;
+  while (BLOCKED_DATES.has(toIso(d)) && n < 400) { d.setDate(d.getDate() + 1); n++; }
+  if (n < 14) return;
+  const el = document.getElementById('seasonNote'); if (!el) return;
+  document.getElementById('seasonTxt').textContent = 'Réouverture prévue à partir du ' + d.getDate() + (d.getDate() === 1 ? 'er' : '') + ' ' + MONTHS[d.getMonth()].toLowerCase() + '. Vous pouvez déjà réserver dès cette date.';
+  el.hidden = false;
+  if (!S.date) { curM = d.getMonth(); curY = d.getFullYear(); }
+}
 if (!SPACE_STEP) { const sg = document.getElementById('segEspace'); if (sg) sg.style.display = 'none'; }
 loadSpaces();
 loadTables();
