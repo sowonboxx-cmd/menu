@@ -25,7 +25,13 @@
 //   voice         Parlez à votre carte (micro en bas de l'admin)               Master
 //   studio        Studio (mode agence, offre La Cabine)                        option
 //   club          Club de fidélité : mode agence seulement, fait sur mesure (modèle Drevici)
+//   export        Carte vers Google et Instagram (pages Export)                Starter
+//   clients       Fiche clients (sinon, seulement la liste des réservations)   Starter
+//   photos        Toutes les photos (sinon 3 plats en photo, sans galerie)     Starter
+//   coverAnim     Accueil animé : vidéo et diaporama (sinon une photo fixe)    Starter
 export const OFFERS = {
+  // Chef local (20/12/2026) : 39 € par mois, le restaurant fait tout lui-même. Site simple, 3 photos, réservation simple.
+  'chef-local': { export: false, clients: false, photos: false, coverAnim: false, formules: false, print: false, tables: false, floorplan: false, stats: false, tableBoost: false, campaigns: false, socialPublish: false, videos: false, voice: false, studio: false, club: false },
   starter: { formules: false, print: false, tables: false, floorplan: false, stats: false, tableBoost: false, campaigns: false, socialPublish: false, videos: false, voice: false, studio: false, club: false },
   pro:     { formules: true,  print: true,  tables: true,  floorplan: false, stats: false, tableBoost: false, campaigns: false, socialPublish: false, videos: false, voice: false, studio: false, club: false },
   master:  { formules: true,  print: true,  tables: true,  floorplan: true,  stats: true,  tableBoost: true,  campaigns: true,  socialPublish: true,  videos: true,  voice: true,  studio: false, club: false }

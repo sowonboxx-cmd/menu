@@ -27,12 +27,12 @@ export default {
 
     const type = res.headers.get('content-type') || '';
     if (!type.includes('text/html')) return res;
-    // Démo seulement : « voir comme » une autre formule (?formule=starter|pro|master, ?formule=reel
+    // Démo seulement : « voir comme » une autre formule (?formule=chef-local|starter|pro|master, ?formule=reel
     // pour revenir). Le choix est gardé une journée dans ce navigateur. Un vrai client n'est jamais concerné.
     let trial = null, cookie = null;
     if (t.demo) {
       const q = url.searchParams.get('formule');
-      const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)bt_formule=(starter|pro|master)\b/);
+      const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)bt_formule=(chef-local|starter|pro|master)(?![\w-])/);
       if (q && Object.hasOwn(OFFERS, q)) { trial = q; cookie = `bt_formule=${q}; Path=/; Max-Age=86400; Secure; SameSite=Lax`; }
       else if (q === 'reel') cookie = 'bt_formule=; Path=/; Max-Age=0; Secure; SameSite=Lax';
       else if (m) trial = m[1];
