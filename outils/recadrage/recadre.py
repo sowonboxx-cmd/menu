@@ -46,7 +46,7 @@ def analyse(img):
     else:
         x0, x1 = np.quantile(xs, [0.005, 0.995]); y0, y1 = np.quantile(ys, [0.005, 0.995])
         sx, sy = W / w, H / h
-        m = 0.05 * max(W, H)                       # marge autour du plat
+        m = 0.10 * max(W, H)                       # marge autour du plat : il faut que ça respire (Will, 20/12)
         boite = (max(0, x0 * sx - m), max(0, y0 * sy - m), min(W, (x1 + 1) * sx + m), min(H, (y1 + 1) * sy + m))
     return boite, tuple(int(c * 255) for c in fond), uni
 
