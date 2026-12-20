@@ -127,8 +127,9 @@ La réservation en ligne est incluse dans les trois formules, à trois niveaux :
 | 20 photos avec direction artistique | **899 €** |
 | Photo en plus | 25 € (38 € avec DA) ; 20 € au-delà de 30 photos (30 € avec DA) |
 | Avec le premier mois de publication Instagram | + 100 € (699 €, ou 999 € avec DA) |
-| Par vos soins (vos photos, retouchées par nous) | 249 €, jusqu'à 20 photos (à confirmer) |
+| Par vos soins (vos photos en RAW, retouchées par nous) | 249 €, jusqu'à 20 photos |
 
+- **Pourquoi 20** (Will, 20/12) : c'est à peu près le nombre de plats de chaque restaurant, et 20 photos exceptionnelles valent mieux que trop de choix (moins de fatigue à décider). D'autres angles ou d'autres mises en place du même plat : photo en plus, 25 € pièce.
 - **Un seul pack, simple à comprendre** (Will, 20/12) : **20 photos différentes**, surtout des plats ; on peut aussi faire de l'ambiance, la salle ou l'équipe, c'est le restaurant qui décide de la répartition. Environ 30 € la photo.
 - **Chaque photo est livrée en deux versions** : l'originale et la retouchée (lumière, couleurs). Chaque plat est photographié en 3 ou 4 prises, la meilleure est retenue.
 - **Direction artistique : + 50 % par photo**, soit **899 € les 20**. Fond de couleur, titre, logo intégrés ; le plat reste toujours la vraie photo, seul le fond change. **Le prix comprend tout** : le restaurant ne paie pas 599 € puis 899 €, il paie 899 € au total et reçoit les originales, les retouchées et les versions en DA.
