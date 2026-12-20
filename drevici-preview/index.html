@@ -14281,7 +14281,7 @@ function dshOpenPin(idx){
 #dmOffers .dm-card p{margin:0;color:#555;font-size:15px;line-height:1.45}
 #dmOffers .dm-card ul{margin:4px 0 8px;padding-left:18px;color:#333;font-size:15px;line-height:1.6}
 #dmOffers .dm-card a{margin-top:auto;align-self:flex-start;padding:12px 20px;border-radius:999px;background:#101828;color:#fff;text-decoration:none;font-weight:500}
-@media(max-width:700px){#dmOffers .dm-two{grid-template-columns:1fr}#dmBar{top:auto;bottom:10px;left:50%;transform:translateX(-50%);flex-direction:row;max-width:calc(100vw - 20px);overflow-x:auto}#dmBar.dm-hide{transform:translate(-50%,calc(100% + 12px))}#dmBar .dm-sep{width:1px;height:auto;margin:8px 4px}#dmTab{top:auto;bottom:0;left:50%;transform:translateX(-50%);width:64px;height:22px;border-radius:12px 12px 0 0}}
+@media(max-width:700px){body.dm-on .home-cover-content{padding-bottom:104px}body.dm-on .sticky-reserve{bottom:84px;background:transparent}#dmOffers .dm-two{grid-template-columns:1fr}#dmBar{top:auto;bottom:10px;left:50%;transform:translateX(-50%);flex-direction:row;max-width:calc(100vw - 20px);overflow-x:auto}#dmBar.dm-hide{transform:translate(-50%,calc(100% + 12px))}#dmBar .dm-sep{width:1px;height:auto;margin:8px 4px}#dmTab{top:auto;bottom:0;left:50%;transform:translateX(-50%);width:64px;height:22px;border-radius:12px 12px 0 0}}
 </style>
 <script>
 (function(){
@@ -14307,6 +14307,7 @@ function dshOpenPin(idx){
   };
   const ADMIN='admin', MENU_KIT='https://hq.beltab.app/menu/'+encodeURIComponent((B&&(B.menuDemo||B.slug))||'')+'/';
   const isAdm=()=>document.body.classList.contains('is-admin');
+  document.body.classList.add('dm-on'); // sur téléphone, la barre est en bas : on remonte les boutons de l'accueil
   const bar=document.createElement('nav'); bar.id='dmBar'; bar.setAttribute('aria-label','Démo');
   const tab=document.createElement('button'); tab.id='dmTab'; tab.type='button'; tab.setAttribute('aria-label','Afficher la barre de démo'); tab.innerHTML=I.right;
   const sheet=document.createElement('div'); sheet.id='dmSheet'; sheet.innerHTML='<div class="dm-box"><button type="button" class="dm-x" aria-label="Fermer">'+I.x+'</button><div class="dm-body" style="height:100%"></div></div>';
@@ -14317,10 +14318,13 @@ function dshOpenPin(idx){
     ['mod:resa/boost','boost','Table Boost'],['mod:resa/esp','room','Salle'],['mod:resa','cal','Réserva­tions'],0,
     ['offers','cards','Les offres'],['reset','reset','Remettre à zéro'],['hide','left','Réduire']
   ];
+  // Les outils que la formule n'a pas ne sont pas montrés (ex. Chef local : ni export, ni Instagram, ni Table Boost).
+  const DM_NEED={talk:'voice','mod:export':'export','mod:media':'socialPublish','mod:emails':'campaigns','mod:resa/boost':'tableBoost','mod:resa/esp':'tables'};
+  const dmOk=k=>{ const F=(B&&B.features)||{}, n=DM_NEED[k]; return !n||F[n]!==false; };
   function draw(){
     const adm=isAdm();
     bar.innerHTML=(adm?'':'<button type="button" data-dm="login">'+I.key+'<span>Connexion démo</span></button><div class="dm-sep"></div>')+
-      ITEMS.map(it=>{ if(!it) return '<div class="dm-sep"></div>'; const [k,i,l]=it; if(k==='reset'&&!(B&&B.demo)) return '';
+      ITEMS.filter(it=>!it||dmOk(it[0])).map(it=>{ if(!it) return '<div class="dm-sep"></div>'; const [k,i,l]=it; if(k==='reset'&&!(B&&B.demo)) return '';
         const need=!adm&&k!=='offers'&&k!=='hide'; const act=k==='edit'&&typeof editMode!=='undefined'&&editMode; return '<button type="button" data-dm="'+k+'"'+(need?' class="dm-lock"':act?' class="on"':'')+'>'+I[i]+'<span>'+l+'</span></button>'; }).join('');
   }
   function openSheet(html){ sheet.querySelector('.dm-body').innerHTML=html; sheet.classList.add('on'); document.documentElement.style.overflow='hidden'; }
