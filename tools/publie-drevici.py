@@ -96,3 +96,10 @@ print('OK : préview copiée dans drevici/ avec les réglages du vrai restaurant
 # Surzur suit toujours Paris : même version du site, avec ses propres réglages.
 import subprocess
 subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'publie-surzur.py')], check=True)
+
+# Le socle commun (Chez Soyonne et les autres sites Beltab) suit toujours le labo : on le refabrique à chaque
+# publication, pour qu'il ne prenne plus jamais de retard (Will, 20/12/2026). S'il ne se fabrique pas, on le dit tout de suite.
+r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'socle.py')])
+if r.returncode != 0:
+    sys.exit('⚠ Drevici est publié, mais le socle commun ne s\'est pas fabriqué : un repère du labo a changé, à corriger dans tools/socle.py.')
+print('OK : socle commun refabriqué (beltab/). À pousser avec le reste.')

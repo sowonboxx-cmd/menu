@@ -50,9 +50,22 @@ def head(src):
     return src[:i] + '<head>\n' + BT_LINE + src[i + 6:]
 
 
+
+def tracker(s):
+    """Le labo a un traceur de visites nommé BT ; sur le socle, BT est la configuration du restaurant.
+    On renomme le traceur en BTK avant tout le reste."""
+    n0 = s.count('BT.send(') + s.count('BT.attrib')
+    if 'const BT=(()=>{' not in s and 'const BT = (() => {' not in s:
+        sys.exit('✗ Repère introuvable : traceur BT du labo')
+    s = s.replace('const BT=(()=>{', 'const BTK=(()=>{').replace('const BT = (() => {', 'const BTK = (() => {')
+    s = s.replace('BT.send(', 'BTK.send(').replace('BT.attrib', 'BTK.attrib').replace("typeof BT!=='undefined'", "typeof BTK!=='undefined'")
+    if s.count('BTK.send(') + s.count('BTK.attrib') != n0:
+        sys.exit('✗ Traceur BT : renommage incomplet')
+    return s
+
 # ─────────────────────────────── index.html ───────────────────────────────
 def index(s):
-    s = head(s)
+    s = head(tracker(s))
     # En-tête : le nom vient des données du restaurant.
     s = rep(s, '<img class="logo-img" alt="Drevici Oyster"', '<img class="logo-img" alt=""', 1)
     s = rep(s, '<span class="logo-text" id="logoText">Drevici Oyster</span>', '<span class="logo-text" id="logoText"></span>', 1)
@@ -71,13 +84,14 @@ def index(s):
     # Quel restaurant : donné par le Worker, plus par le chemin.
     s = rep(s, "const CLIENT_SLUG_RACINE = 'drevici-preview';", "const CLIENT_SLUG_RACINE = BT.slug || '';", 1)
     s = rep(s, "const IS_PREVIEW = /-preview$/.test(_lastSegment);", "const IS_PREVIEW = !!BT.preview;", 1)
-    s = rep(s, "const CLIENT_SLUG = _lastSegment.replace(/-preview$/, '');",
-            "const CLIENT_SLUG = BT.slug || _lastSegment.replace(/-preview$/, '');", 1)
+    s = rex(s, r"const CLIENT_SLUG = \(IS_PREVIEW && new URLSearchParams\(location\.search\)\.get\('resto'\) === 'surzur'\)[^\n]*;",
+            "const CLIENT_SLUG = BT.slug || _lastSegment.replace(/-preview$/, '');", 'CLIENT_SLUG du labo (données de test en préview)')
     s = rep(s, "const PROD_BASE = 'https://drevici.beltab.app/';", "const PROD_BASE = BT.prodBase || '/';", 1)
     # Visuels réseaux sociaux : plus de nom, logo ni hashtags Drevici en repli.
     s = rep(s, "getRestaurantName() || 'Drevici Oyster'", "getRestaurantName() || BT.name || ''", 2)
-    s = rep(s, "getRestaurantLogo() || 'https://drevicioyster.com/wp-content/uploads/2026/06/Logo-transparent.png'",
-            "getRestaurantLogo() || ''", 1)
+    s = rep(s, "getRestaurantLogo() || 'media/accueil-logo.png'", "getRestaurantLogo() || ''", 1)
+    # Menu rapide (téléphone) : le remplissage du jour lit les réservations DU restaurant, jamais celles de Drevici.
+    s = rep(s, "const QM_RESA_SLUG='drevici-paris';", "const QM_RESA_SLUG=BT.resaSlug||BT.slug;", 1)
     s = rep(s, "#drevicioyster #paris #evenement #huitres</div>", "${BT.hashtags||''}</div>", 1)
     s = rep(s, "const hashtags = '#huitres #paris #morbihan #fruitsdemer #drevicioyster #directproducteur';",
             "const hashtags = BT.hashtags || '';", 1)
@@ -88,7 +102,7 @@ def index(s):
 
 # ─────────────────────────────── book.html ───────────────────────────────
 def book(s):
-    s = head(s)
+    s = head(tracker(s))
     s = rep(s, '<title>Réservation — Drevici Oyster</title>', '<title>Réservation</title>', 1)
     s = rep(s, 'id="headerLogoImg" src="" alt="Drevici Oyster"', 'id="headerLogoImg" src="" alt=""', 1)
     s = rep(s, '<span class="logo-text" id="headerLogoText">Drevici Oyster</span>', '<span class="logo-text" id="headerLogoText"></span>', 1)
@@ -98,32 +112,11 @@ def book(s):
     s = rep(s, "const WRITE_SLUG = 'drevici-test';", "const WRITE_SLUG = BT.preview ? (BT.testSlug || 'test') : CLIENT_SLUG;", 1)
     s = rep(s, "const MENU_CLIENT_SLUG = 'drevici';", "const MENU_CLIENT_SLUG = BT.slug;", 1)
     s = rep(s, "const LOCATION_NAME = 'Paris';", "const LOCATION_NAME = BT.location || '';", 1)
-    # Jours et créneaux : tirés des HORAIRES de la carte (un resto ouvert le midi n'est pas un bar
-    # du soir). Créneaux toutes les 30 min, le dernier 1 h avant la fermeture du service.
-    s = rep(s, "const DINNER      = [", "let DINNER      = [", 1)
-    s = rep(s, "  const closed = CLOSED_DAYS;", "  const closed = beltabClosedDays();", 1)
-    s = rep(s, "  noMsg.classList.add('hidden');\n", "  noMsg.classList.add('hidden');\n  DINNER = beltabSlots(S.date);\n", 1, 'slots du jour')
+    # Jours fermés et créneaux : le labo les lit lui-même (horaires de la carte, services du restaurant).
+    # Le socle ajoute seulement les couleurs du restaurant et l'option « logo dans l'en-tête ».
     s = rep(s, "    if (d.restaurantLogo && d.headerMode !== 'name') {\n      if (logoImg)",
-            "    BT_SCHEDULE = Array.isArray(d.schedule) ? d.schedule : null;\n    beltabColors(d.brandColors);\n"
-            "    renderCal();\n    if (d.restaurantLogo && d.headerMode !== 'name' && d.showHeaderLogo !== false) {\n      if (logoImg)", 1, 'branding')
-    s = rep(s, "async function loadHeaderBranding() {", r'''// ── Socle Beltab : horaires et couleurs du restaurant (lus dans sa carte) ──
-let BT_SCHEDULE = null;
-const BT_DAYS = ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
-function beltabDay(dow) { return (BT_SCHEDULE || []).find(x => x && x.day === BT_DAYS[dow]); }
-function beltabClosedDays() {
-  if (!BT_SCHEDULE) return CLOSED_DAYS;
-  return [0,1,2,3,4,5,6].filter(i => { const d = beltabDay(i); return !d || !(d.services || []).length; });
-}
-function beltabSlots(date) {
-  const d = date && beltabDay(date.getDay());
-  if (!d || !(d.services || []).length) return DINNER;
-  const out = [], hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-  d.services.forEach(s => {
-    const a = Math.round(Number(s.open) * 60), b0 = Math.round(Number(s.close) * 60), b = b0 <= a ? b0 + 1440 : b0;
-    for (let m = Math.ceil(a / 30) * 30; m <= b - 60; m += 30) out.push(hm(m));
-  });
-  return out.length ? [...new Set(out)] : DINNER;
-}
+            "    beltabColors(d.brandColors);\n    if (d.restaurantLogo && d.headerMode !== 'name' && d.showHeaderLogo !== false) {\n      if (logoImg)", 1, 'branding')
+    s = rep(s, "async function loadHeaderBranding() {", r'''// ── Socle Beltab : couleurs du restaurant (lues dans sa carte) ──
 function beltabColors(c) {
   if (!c) return;
   const r = document.documentElement.style;
@@ -151,22 +144,19 @@ async function loadHeaderBranding() {''', 1)
 # ─────────────────────────────── admin.html ───────────────────────────────
 def admin(s):
     s = head(s)
-    s = rep(s, "const SLUG=QS.get('slug')||'drevici-test';", "const SLUG=BT.preview?(BT.testSlug||'test'):BT.slug;", 1)
-    s = rep(s, "const RESA_SLUG='drevici-paris', STATS_SLUG='drevici';",
+    s = rep(s, "const PV_SURZUR=QS.get('resto')==='surzur'&&!QS.get('slug');", "const PV_SURZUR=false;", 1)
+    s = rep(s, "const SLUG=QS.get('slug')||(PV_SURZUR?'drevici-surzur-test':'drevici-test');", "const SLUG=BT.preview?(BT.testSlug||'test'):BT.slug;", 1)
+    s = rep(s, "const RESA_SLUG=PV_SURZUR?'drevici-surzur':'drevici-paris', STATS_SLUG=PV_SURZUR?'drevici-surzur':'drevici';",
             "const RESA_SLUG=BT.resaSlug||BT.slug, STATS_SLUG=BT.slug;", 1)
     s = rep(s, "const SITE_URL='https://drevici-preview.beltab.app/';", "const SITE_URL=location.origin+'/';", 1)
     s = rep(s, "const RESA_ADMIN_URL='https://drevici.beltab.app/reservations';", "const RESA_ADMIN_URL='/reservations';", 1)
     s = rep(s, "const CL_SLUG=SLUG;", "const CL_SLUG=BT.preview?SLUG:RESA_SLUG;", 1)
     # Interrupteurs par formule : gérés directement dans le labo (can(), lockOf()), rien à remplacer ici.
-    # Un compte n'entre que dans SON restaurant : sinon message clair + déconnexion
-    # (les règles de la base bloquent déjà ses données ; ceci évite un écran trompeur).
-    s = rep(s, "async function boot(){\n  const r=await loadAll();",
-            "async function boot(){\n"
-            "  if(!BT.preview){ const {data:ok}=await sb.from('restaurant_admins').select('client_slug').eq('user_id',SESSION.user.id).eq('client_slug',SLUG);\n"
-            "    if(!ok||!ok.length){ await sb.auth.signOut(); SESSION=null; render(); const e=$('#loginErr'); if(e) e.textContent='Ce compte n\\u2019a pas accès à '+(BT.name||'ce restaurant')+'.'; return; } }\n"
-            "  const r=await loadAll();", 1, 'boot')
+    # Un compte n'entre que dans SON restaurant : le labo le vérifie lui-même (whoAmI, par SLUG), plus rien à ajouter.
     s = rep(s, "<i>DREVICI OYSTER</i><img src=\"club/gentleman.webp\"", "<i>${esc(String(BT.name||'').toUpperCase())}</i><img src=\"club/gentleman.webp\"", 1)
     s = rep(s, "<i>${k==='staff'?'DREVICI<br>OYSTER':'DREVICI OYSTER'}</i>", "<i>${esc(String(BT.name||'').toUpperCase())}</i>", 1)
+    s = rep(s, '<meta name="apple-mobile-web-app-title" content="Drevici Admin">', '<meta name="apple-mobile-web-app-title" content="Admin">', 1)
+    s = rep(s, "ph('Impression','Votre carte Drevici · aperçu en direct'", "ph('Impression','Votre carte · aperçu en direct'", 1)
     return s
 
 
