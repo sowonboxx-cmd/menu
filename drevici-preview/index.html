@@ -4601,7 +4601,17 @@ document.addEventListener('keydown',e=>{ const lb=document.getElementById('lb');
 // ═══════════════════════════════════════════
 // RENDER
 // ═══════════════════════════════════════════
+// Chef local (interrupteurs coverAnim et photos de workers/tenants.js) : accueil en photo fixe et
+// 3 plats en photo au plus. Affichage seulement : planLimits() modifie la copie chargée, et
+// planView() interdit tout enregistrement depuis cette page, pour ne jamais effacer de photos en base.
+function planFeat(){ return (window.BELTAB&&window.BELTAB.features)||{}; }
+function planView(){ const P=planFeat(); return P.coverAnim===false||P.photos===false; }
+function planLimits(){ const PLAN=planFeat();
+  if(PLAN.coverAnim===false&&DATA.homeCover&&DATA.homeCover.mediaType!=='photo'){ const hc=DATA.homeCover; if(!hc.image) hc.image=(hc.slideshow||[]).map(x=>x&&x.image).find(Boolean)||''; hc.mediaType='photo'; }
+  if(PLAN.photos===false){ let n=0; (DATA.tabs||[]).forEach(t=>(t.cards||[]).forEach(c=>[c.dishes,c.items].forEach(L=>(L||[]).forEach(it=>{ if(it.img){ if(n<3) n++; else it.img=''; } if(it.gallery) it.gallery=[]; if(it.thumb) delete it.thumb; })))); }
+}
 function renderAll(){
+  planLimits();
   // BUG FIX: isHome must always track array position 0, never a stale flag
   // left over from before a tab reorder (drag & drop) or before the
   // dedicated Accueil (__home) tab was toggled on/off/unshifted. Without
@@ -4912,6 +4922,7 @@ function isHomeCoverShowing(){
   return !!(DATA.homeCover && DATA.homeCover.active && !homeCoverDismissedThisSession);
 }
 function renderHomeCover(){
+  planLimits();
   const el=document.getElementById('homeCoverContainer');
   const hc=DATA.homeCover||{};
   if(!hc.active||homeCoverDismissedThisSession){ el.innerHTML=''; document.body.classList.remove('home-cover-showing'); stopHomeCoverSlideshow(); return; }
@@ -12231,6 +12242,7 @@ async function publishToSupabase(silent){
     if(!window._previewWarned){ window._previewWarned=true; showToast('Preview : rien n\'est enregistré ici. Modifiez la carte sur le site en ligne.'); }
     return;
   }
+  if(planView()){ console.warn('[menu] écriture refusée — affichage limité par la formule'); return; }
   if(DATA_SOURCE!=='supabase'){
     showToast('⚠️ Enregistrement bloqué : les données du restaurant ne sont pas chargées');
     console.warn('[menu] ecriture refusee — source='+DATA_SOURCE+' ('+DATA_SOURCE_REASON+')');

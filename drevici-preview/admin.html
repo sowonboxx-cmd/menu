@@ -2044,10 +2044,10 @@ const NAVS=[['equipe','users','Équipe'],['app','lune','Apparence'],['secu','sau
 // onglets ; ouverte par son adresse, elle affiche « pas incluse dans votre formule ».
 const FEAT=(window.BELTAB&&window.BELTAB.features)||{};
 const can=k=>FEAT[k]!==false;
-const LOCKS={media:'socialPublish',menus:'formules',mdj:'formules',mdjedit:'formules',formule:'formules',fedit:'formules',fsec:'formules',fmod:'formules',modeles:'formules',tuner:'formules',xprint:'print',emails:'campaigns',stats:'stats',
+const LOCKS={export:'export',xgbiz:'export',xinsta:'export',xcol:'export',clients:'clients',media:'socialPublish',menus:'formules',mdj:'formules',mdjedit:'formules',formule:'formules',fedit:'formules',fsec:'formules',fmod:'formules',modeles:'formules',tuner:'formules',xprint:'print',emails:'campaigns',stats:'stats',
   'resa/boost':'tableBoost','resa/esp':'tables','resa/stats':'stats','comm/social':'socialPublish','comm/email':'campaigns','comm/boost':'tableBoost'};
-const NEED={formules:'Pro',print:'Pro',tables:'Pro',tableBoost:'Master',floorplan:'Master',stats:'Master',campaigns:'Master',socialPublish:'Master',videos:'Master'};
-const LOCK_TXT={formules:'Menus du jour, menus spéciaux et formules',print:'Impression du menu',tables:'Salle et tables',tableBoost:'Table Boost',
+const NEED={export:'Starter',clients:'Starter',photos:'Starter',coverAnim:'Starter',formules:'Pro',print:'Pro',tables:'Pro',tableBoost:'Master',floorplan:'Master',stats:'Master',campaigns:'Master',socialPublish:'Master',videos:'Master'};
+const LOCK_TXT={export:'Votre carte pour Google et Instagram',clients:'La fiche de vos clients',formules:'Menus du jour, menus spéciaux et formules',print:'Impression du menu',tables:'Salle et tables',tableBoost:'Table Boost',
   stats:'Statistiques',campaigns:'Emails et SMS à vos clients',socialPublish:'Publication sur les réseaux',videos:'Vidéos des plats'};
 function lockOf(pg,arg){ arg=arg||'';
   if(STAFF){ const ok=pg==='compte'||pg==='dash'||(pg==='resa'&&!arg&&STAFF.includes('resa')); if(!ok) return 'staff'; }
@@ -2056,14 +2056,18 @@ function lockOf(pg,arg){ arg=arg||'';
   if(pg==='comm'&&!arg&&!can('socialPublish')&&!can('campaigns')&&!can('tableBoost')) k='campaigns';
   return k&&!can(k)?k:null; }
 const navOk=n=>!lockOf(n[0],'');
+// Chef local : 3 plats en photo au plus (interrupteur photos). On compte les plats et boissons qui ont une photo.
+const PHOTO_MAX=3;
+function photoCount(){ let n=0; (DATA.tabs||[]).forEach(t=>(t.cards||[]).forEach(c=>itemsOf(c).forEach(it=>{ if(it.img) n++; }))); return n; }
+function photoFull(){ return `<p style="margin:0;color:var(--mut)">Vous avez déjà ${PHOTO_MAX} plats en photo, le maximum de votre formule. Retirez la photo d'un autre plat pour en mettre une ici, ou passez à la formule <b>Starter</b> pour toutes vos photos.</p>`; }
 function lockedView(k){ if(k==='staff') return mtop('Accueil','dash')+ph('Réservé aux administrateurs','Votre accès staff ne comprend pas cette page','')+`<div class="c"><section class="list pc"><div class="pb"><p>Demandez à un administrateur de l'ouvrir pour vous (page Équipe).</p><a class="btn" href="#/dash">Retour</a></div></section></div>`;
   return mtop('Tableau de bord','dash')+ph(LOCK_TXT[k]||'Cette fonction','Pas incluse dans votre formule','')+
   `<div class="c"><section class="list pc"><div class="pb"><p>Cette fonction est incluse à partir de la formule <b>${NEED[k]||''}</b>. Pour l'ajouter, contactez Beltab.</p><a class="btn" href="#/dash">Retour au tableau de bord</a></div></section></div>`; }
 // Cache tous les liens vers une page coupée (raccourcis du tableau de bord, onglets, boutons).
 function hideLocked(){ document.querySelectorAll('#app a[href^="#/"]').forEach(a=>{ const [p,...r]=a.getAttribute('href').slice(2).split('/'); if(lockOf(p,r.join('/'))) a.style.display='none'; }); }
 // Démo seulement : barre « voir comme Starter / Pro / Master » (le Worker change la formule pour ce navigateur).
-function trialBar(){ const B=window.BELTAB; if(!B||!B.demo) return ''; const L={starter:'Starter',pro:'Pro',master:'Master'}, real=B.realOffer||B.offer;
-  return `<div class="trialbar"><span>Démo · voir comme</span>${['starter','pro','master'].map(k=>`<a href="?formule=${k}${esc(location.hash)}" class="${B.offer===k?'on':''}">${L[k]}</a>`).join('')}${B.trial?`<a class="back" href="?formule=reel${esc(location.hash)}">Revenir à ${L[real]||real}</a>`:''}</div>`; }
+function trialBar(){ const B=window.BELTAB; if(!B||!B.demo) return ''; const L={'chef-local':'Chef local',starter:'Starter',pro:'Pro',master:'Master'}, real=B.realOffer||B.offer;
+  return `<div class="trialbar"><span>Démo · voir comme</span>${['chef-local','starter','pro','master'].map(k=>`<a href="?formule=${k}${esc(location.hash)}" class="${B.offer===k?'on':''}">${L[k]}</a>`).join('')}${B.trial?`<a class="back" href="?formule=reel${esc(location.hash)}">Revenir à ${L[real]||real}</a>`:''}</div>`; }
 // Sous-rubriques : chaque lien ouvre la page et descend jusqu'au bloc
 const NAV_ETAB=[['etab/etab','etab','Informations'],['etab/logo','logo','Logo'],['etab/hor','hor','Horaires'],['etab/res','res','Réseaux sociaux']];
 // Page d'entrée commune Paris / Surzur : réglée seulement depuis l'admin de Paris (et sa copie de test).
@@ -2780,9 +2784,10 @@ function pageItem(ti,ci,ix){
   const thOpts=[['','Photo 1']].concat(g.map((u,k)=>u?['g'+k,'Photo '+(k+2)]:null).filter(Boolean));
   const thCur=/^g\d$/.test(it.thumb||'')&&g[+String(it.thumb).slice(1)]?it.thumb:'';
   const thumbPick=bev?'':`<div class="op op-st" style="margin-top:12px"><div><b>Photo affichée dans la carte</b><small>La fiche du plat, en grand, garde la photo 1. Ex : photo 1 sur fond blanc, photo 2 sur fond marron pour la carte.</small></div>${segb(thOpts,thCur,'itemThumb',`data-p="${path}"`)}</div>`;
-  const media=cardI('Photo principale','acc','photo',`<div class="slots one">${upSlot(it.img,path,'main',bev?'La bouteille ou le verre':'Le plat seul')}</div>${thumbPick}`)+
+  const phOk=can('photos')||!!it.img||photoCount()<PHOTO_MAX;
+  const media=cardI('Photo principale','acc','photo',phOk?`<div class="slots one">${upSlot(it.img,path,'main',bev?'La bouteille ou le verre':'Le plat seul')}</div>${can('photos')?thumbPick:`<p class="note" style="margin-top:10px">${photoCount()} plat${photoCount()>1?'s':''} en photo sur ${PHOTO_MAX}. Toutes vos photos : à partir de la formule Starter.</p>`}`:photoFull())+
     (bev?'':`<section class="list pc" id="b-vue"><div class="bh"><span class="ico">${I('vue')}</span>Vidéo (facultative)</div><div class="pb">${can('videos')?`<div class="slots one">${vidSlot(it.video,path)}</div>`:`<p style="margin:0;color:var(--mut)">Faites vivre vos plats : un court clip qui tourne à la place de la photo. Inclus dans la formule <b>Master</b>.</p>`}</div></section>`)+
-    cardI('Galerie réseaux sociaux','post','galerie',`<div class="slots">${[0,1,2,3].map(k=>upSlot(g[k],path,'g'+k,'Photo '+(k+2))).join('')}</div>`)+
+    (can('photos')?cardI('Galerie réseaux sociaux','post','galerie',`<div class="slots">${[0,1,2,3].map(k=>upSlot(g[k],path,'g'+k,'Photo '+(k+2))).join('')}</div>`):'')+
     cardI('Description Instagram','post','caption',fTa('Caption · description pré-enregistrée',it.caption||'',`${P}.caption`,bev?'Ex : Notre sélection du moment 🍷':'Ex : Nos huîtres Spéciales N°3 — iodées, fraîches, servies sur glace 🦪','w cap')+
       `<div class="capx"><small>Ajouté automatiquement à la fin</small><pre>${esc(restoSig())}</pre></div>`);
   const modal=UI.info?infoModal(UI.info,{tb,it,on,rank,path,bev}):'';
@@ -3633,7 +3638,7 @@ function pageSite(){
   while(hc.slideshow.length<3) hc.slideshow.push({image:'',kenBurns:['zoom-in','pan-left','pan-right'][hc.slideshow.length]});
   if(!DATA.intro) DATA.intro={active:false,text:{fr:''}};
   loadSiteFonts();
-  const mt=hc.mediaType||'photo', pos=hc.mobilePos!=null?hc.mobilePos:50, bc=DATA.brandColors||{};
+  const anim=can('coverAnim'), mt=anim?(hc.mediaType||'photo'):'photo', pos=hc.mobilePos!=null?hc.mobilePos:50, bc=DATA.brandColors||{};
   const media=mt==='photo'
     ?`<div class="slots two">${siteUp(hc.image,'image','Photo plein écran')}${siteUp(hc.mobileImage,'mobileImage','Photo mobile (optionnel)')}</div>
       <div class="mpos"><label class="fd"><span>Cadrage sur mobile · <b>${pos} %</b></span><input type="range" min="0" max="100" value="${pos}" data-bind="hc.mobilePos"></label><div class="phone">${hc.mobileImage||hc.image?`<img src="${esc(hc.mobileImage||hc.image)}" alt="" style="object-position:${hc.mobileImage?50:pos}% center">`:'<small>Aperçu mobile</small>'}</div></div>`
@@ -3644,7 +3649,7 @@ function pageSite(){
   const entree=ENTREE_ON?entreeCard():'';
   const accueil=card('Accueil','acc',
     opt('Afficher l\'écran d\'accueil',hc.active!==false,'hcFlag','data-k="active"','Le grand visuel à l\'ouverture du site')+
-    `<div class="grp"><div class="grp-t">Visuel</div><div class="seg big">${[['photo','Photo'],['video','Vidéo'],['slideshow','Diaporama']].map(([k,l])=>`<button type="button" data-act="hcType" data-v="${k}" class="${mt===k?'on':''}">${l}</button>`).join('')}</div><div style="margin-top:12px">${media}</div></div>
+    `<div class="grp"><div class="grp-t">Visuel</div>${anim?`<div class="seg big">${[['photo','Photo'],['video','Vidéo'],['slideshow','Diaporama']].map(([k,l])=>`<button type="button" data-act="hcType" data-v="${k}" class="${mt===k?'on':''}">${l}</button>`).join('')}</div>`:`<p class="note" style="margin:0">Une photo fixe à l'ouverture du site. La vidéo et le diaporama : à partir de la formule Starter.</p>`}<div style="margin-top:12px">${media}</div></div>
     <div class="grp"><div class="grp-t">Logo, accroche et boutons</div>
       <div class="slots one sm">${siteUp(hc.logo,'logo','Logo de l\'accueil')}</div>
       ${fTa('Texte d\'accroche',hc.headline||'','hc.headline','Texte affiché en bas de l\'écran d\'accueil','w')}
@@ -4940,7 +4945,7 @@ document.addEventListener('change',async e=>{
   if(a==='entUp'&&el.files&&el.files[0]){ const sl=el.dataset.slot, e=entree(); const url=sl==='video'?await uploadVideo(el.files[0]):await uploadImage(el.files[0],sl==='logo'?'logo-entree':'entree'); if(url){ e[sl]=url; touch(true); } }
   if(a==='siteUp'&&el.files&&el.files[0]){ const sl=el.dataset.slot, hc=DATA.homeCover; const url=sl==='video'?await uploadVideo(el.files[0]):await uploadImage(el.files[0],sl==='logo'?'logo-accueil':'accueil'); if(url){ if(/^s\d$/.test(sl)) hc.slideshow[+sl[1]].image=url; else hc[sl]=url; touch(true); } }
   if(a==='itemVid'&&el.files&&el.files[0]){ const f=el.files[0]; if(f.size>4*1024*1024){ toast('Vidéo trop lourde pour un plat : 2 Mo conseillés, 4 Mo maximum'); return; } const x=itemAt(el.dataset.p); const url=await uploadVideo(f); if(url){ x.it.video=url; touch(true); } }
-  if(a==='itemImg'&&el.files&&el.files[0]){ const x=itemAt(el.dataset.p); const sl=el.dataset.slot; const url=await uploadImage(el.files[0],sl==='main'?(isBevCard(x.c)?'boisson':'plat'):'galerie'); if(url){ if(sl==='main') x.it.img=url; else { const g=x.it.gallery||[]; g[+sl.slice(1)]=url; x.it.gallery=g; } touch(true); } }
+  if(a==='itemImg'&&el.files&&el.files[0]){ const x=itemAt(el.dataset.p); const sl=el.dataset.slot; if(!can('photos')&&(sl!=='main'||(!x.it.img&&photoCount()>=PHOTO_MAX))){ el.value=''; toast('Votre formule comprend '+PHOTO_MAX+' plats en photo. Toutes vos photos : formule Starter.'); return; } const url=await uploadImage(el.files[0],sl==='main'?(isBevCard(x.c)?'boisson':'plat'):'galerie'); if(url){ if(sl==='main') x.it.img=url; else { const g=x.it.gallery||[]; g[+sl.slice(1)]=url; x.it.gallery=g; } touch(true); } }
   if(a==='appSel'){ setAppearance(el.value); return; }
   if(a==='logoUp'&&el.files&&el.files[0]){ const url=await uploadImage(el.files[0],'logo'); if(url){ DATA.restaurantLogo=url; touch(true); } }
 });
