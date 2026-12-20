@@ -62,7 +62,7 @@ Ensuite, l'abonnement normal. **Départ avant 12 mois : tout reste dû**, l'abon
   - **Réservation simple** : heure, nom, téléphone, nombre de personnes ; email au restaurant et au client, **aucun SMS** ; la liste de ses réservations, rien de plus. Le choix de l'espace (salle, terrasse…) : à partir du Pro.
   - **Référencement Google et IA de base** : trouvable sur son nom.
   - Pas de menu du jour complet, de formules ni de menus spéciaux : à partir du Pro.
-  - **Mise en service : aucune.** S'il veut qu'on fasse tout pour lui (infos, carte, image d'entrée), **199 €**, une fois, seulement s'il le demande.
+  - **Mise en service : aucune.** S'il veut qu'on fasse tout pour lui, **199 €**, une fois, seulement s'il le demande, prêt en 48 heures. **Compris** : on recopie sa carte (plats, prix, descriptions) depuis ce qu'il envoie, on met ses infos et ses horaires, on règle la réservation, on pose son image d'entrée et ses 3 photos parmi celles qu'il a déjà. **Pas compris** : la séance photo (pack 599 €) et les changements suivants, qu'il fait lui-même. C'est là que Beltab gagne : la plupart ne voudront rien remplir (Will, 20/12). À dire : « Vous pouvez tout remplir vous-même, c'est gratuit. Ou vous m'envoyez votre carte, et pour 199 € c'est prêt en 48 heures, vous n'avez rien à faire. »
   - Réservé aux restaurants indépendants (pas de chaîne, de franchise ni de groupe ; 3 établissements au maximum).
   - Ensuite, proposer Beltab Menu (section 3) pour être visible sur Google Maps et Instagram.
   - À dire pour monter : « Vous avez votre page et vos réservations. Avec le Starter, votre site est animé, à votre nom, avec toutes vos photos, et votre carte part toute seule sur Google et Instagram. »
