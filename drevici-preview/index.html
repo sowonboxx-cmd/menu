@@ -939,6 +939,7 @@ body.home-cover-showing{overflow:hidden}
 #homeCoverEl.noel .nl-dl,#homeCoverEl.noel .nl-dr{position:absolute;top:0;z-index:3;pointer-events:none;background:no-repeat center/100% 100%}
 #homeCoverEl.noel .nl-dl{left:0;width:42%;max-width:380px;aspect-ratio:360/470;background-image:url(media/noel/deco-gauche.webp)}
 #homeCoverEl.noel .nl-dr{right:0;width:47%;max-width:430px;aspect-ratio:409/470;background-image:url(media/noel/deco-droite.webp)}
+#homeCoverEl.noel-sz .nl-h,#homeCoverEl.noel-sz .nl-b,#homeCoverEl.noel-sz .nl-l,#homeCoverEl.noel-sz .nl-r,#homeCoverEl.noel-sz .nl-c{display:none}
 #homeCoverEl.noel .nl-snow{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
 #homeCoverEl.noel .home-cover-top{z-index:4}
 #homeCoverEl.noel .home-cover-name{text-shadow:0 0 22px rgba(10,25,50,.55),0 1px 3px rgba(0,0,0,.35)}
@@ -5579,20 +5580,25 @@ function openMdjSheet(id){
 // L'image du plateau est affichée telle quelle (aucune retouche) ; au-dessus, en dessous et sur les côtés,
 // on prolonge simplement ses bords (une ligne / une colonne de pixels étirée) pour un fond continu.
 const NOEL_FIN = Date.UTC(2026, 11, 31, 23, 0);   // 1er janvier 00:00, heure de Paris
-function noelOn(){ return Date.now() < NOEL_FIN && !/surzur/i.test(location.host + location.pathname + location.search); }
+const NOEL_SZ = /surzur/i.test(location.host + location.pathname + location.search);
+// Paris : plateau (image avec son fond, bords prolongés). Surzur : demi-douzaine détourée, sur fond uni.
+const NOEL_CFG = NOEL_SZ
+  ? {img: 'huitres-surzur.webp', w: 900, h: 900, alt: 'Six huîtres Drevici Oyster', t: 'Huîtres de Noël', s: "Vos huîtres de Noël, jusqu'au 31", o: 'Commander mes huîtres', link: ['noel-surzur.html', 'noel2026']}
+  : {img: 'plateau.webp', w: 1086, h: 1448, alt: 'Plateau de fruits de mer Drevici Oyster', t: 'Plateau de fruits de mer', s: "Vos plateaux de Noël, jusqu'au 31", o: 'Commander mon plateau', link: ['noel.html', 'noel2026']};
+function noelOn(){ return Date.now() < NOEL_FIN; }
 let NOEL_T0 = null, NOEL_CALM = null, NOEL_WAIT = false;
-function noelLink(){ return /preview/.test(location.host) ? 'noel.html' : 'noel2026'; }
+function noelLink(){ return /preview/.test(location.host) ? NOEL_CFG.link[0] : NOEL_CFG.link[1]; }
 function noelCover(el){
   if(!noelOn()) return;
   const hc = el.querySelector('#homeCoverEl'); if(!hc) return;
-  hc.classList.add('noel');
+  hc.classList.add('noel'); if(NOEL_SZ) hc.classList.add('noel-sz');
   hc.querySelectorAll('[class*="mdj"]').forEach(e=>e.remove());
   const M = 'media/noel/';
-  hc.insertAdjacentHTML('afterbegin', `<div class="nl-w"><div class="nl-h"></div><div class="nl-b"></div><div class="nl-c nl-c1"></div><div class="nl-c nl-c2"></div><div class="nl-c nl-c3"></div><div class="nl-c nl-c4"></div><div class="nl-l"></div><div class="nl-r"></div><img class="nl-img" src="${M}plateau.webp" alt="Plateau de fruits de mer Drevici Oyster" fetchpriority="high"></div><div class="nl-dl"></div><div class="nl-dr"></div><canvas class="nl-snow" aria-hidden="true"></canvas>`);
+  hc.insertAdjacentHTML('afterbegin', `<div class="nl-w"><div class="nl-h"></div><div class="nl-b"></div><div class="nl-c nl-c1"></div><div class="nl-c nl-c2"></div><div class="nl-c nl-c3"></div><div class="nl-c nl-c4"></div><div class="nl-l"></div><div class="nl-r"></div><img class="nl-img" src="${M}${NOEL_CFG.img}" alt="${NOEL_CFG.alt}" fetchpriority="high"></div><div class="nl-dl"></div><div class="nl-dr"></div><canvas class="nl-snow" aria-hidden="true"></canvas>`);
   const ct = hc.querySelector('.home-cover-content'); const hl = ct.querySelector('.home-cover-headline'); if(hl) hl.remove();
   const ctas = ct.querySelector('.home-cover-ctas');
   const box = document.createElement('div'); box.className = 'nl-box';
-  box.innerHTML = `<p class="nl-t">Plateau de fruits de mer</p><p class="nl-s">Vos plateaux de Noël, jusqu'au 31</p><a class="nl-o" href="${noelLink()}" onclick="try{BT.ev('noel-accueil')}catch(e){}"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18l-1.5 8.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5z"/><path d="M8 11l4-7 4 7"/></svg>Commander mon plateau</a>`;
+  box.innerHTML = `<p class="nl-t">${NOEL_CFG.t}</p><p class="nl-s">${NOEL_CFG.s}</p><a class="nl-o" href="${noelLink()}" onclick="try{BT.ev('noel-accueil')}catch(e){}"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18l-1.5 8.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5z"/><path d="M8 11l4-7 4 7"/></svg>${NOEL_CFG.o}</a>`;
   ctas.parentNode.insertBefore(box, ctas); box.appendChild(ctas);
   const club = ct.querySelector('.club-already,.club-mine'); if(club) box.appendChild(club);
   const img = hc.querySelector('.nl-img');
@@ -5600,12 +5606,21 @@ function noelCover(el){
     const W = hc.clientWidth, H = hc.clientHeight, desk = W >= 900;
     const sc = hc.querySelector('.home-cover-sched'), t0 = desk ? 0 : Math.round(sc.getBoundingClientRect().bottom - hc.getBoundingClientRect().top + 4);
     let iw, ih, left, top;
-    if(desk){ ih = H; iw = Math.round(H * 1086 / 1448); left = Math.round(W * 0.10); top = 0; }
+    const R = NOEL_CFG.h / NOEL_CFG.w;
+    if(NOEL_SZ){ // image détourée : on la pose entière, avec un peu d'air autour
+      if(desk){ ih = Math.round(Math.min(H * 0.78, W * 0.42)); iw = ih; left = Math.round(W * 0.12); top = Math.round((H - ih) / 2); }
+      else {
+        const boxTop = box.getBoundingClientRect().top - hc.getBoundingClientRect().top - 14;
+        iw = Math.min(Math.round(W * 0.92), boxTop - t0 - 6); ih = iw;
+        left = Math.round((W - iw) / 2); top = Math.round(t0 + Math.max(0, (boxTop - t0 - ih) / 2));
+      }
+    }
+    else if(desk){ ih = H; iw = Math.round(H / R); left = Math.round(W * 0.10); top = 0; }
     else {
       // le bas du plateau s'arrête à 87 % de l'image : en dessous, c'est du fond, le titre peut passer dessus
       const boxTop = box.getBoundingClientRect().top - hc.getBoundingClientRect().top - 8;
-      iw = W; ih = Math.round(iw * 1448 / 1086);
-      if(t0 + ih * 0.87 > boxTop){ ih = Math.round((boxTop - t0) / 0.87); iw = Math.round(ih * 1086 / 1448); }
+      iw = W; ih = Math.round(iw * R);
+      if(t0 + ih * 0.87 > boxTop){ ih = Math.round((boxTop - t0) / 0.87); iw = Math.round(ih / R); }
       left = Math.round((W - iw) / 2); top = t0;
     }
     hc.style.setProperty('--nl-l', left + 'px'); hc.style.setProperty('--nl-t', top + 'px');
