@@ -26,12 +26,9 @@ const PLATEAUX = {
   reveillon: { name: 'Plateau Réveillon', price: 129, c: { huitres: 2, langou: 2, homard: 1 } },
 };
 const EXTRAS = {
-  'ormeaux-de-lile-de-groix': ["Rillettes d'ormeaux de l'île de Groix", 16],
-  'homard-bleu': ['Rillettes de homard bleu', 16],
   'saint-jacques-a-la-bretonne': ['Rillettes de Saint-Jacques à la bretonne', 11],
   'truite-de-bretagne': ['Rillettes de truite de Bretagne', 9],
   'maquereau-au-poivre-de-sichuan': ['Rillettes de maquereau au poivre de Sichuan', 9],
-  'sardines-au-piment-despelette': ["Rillettes de sardines au piment d'Espelette", 9],
   'soleil': ["Tartare d'algues aux poivrons grillés", 9],
   'nature': ["Tartare d'algues nature", 9],
   'pomme-et-miel': ["Tartare d'algues pomme et miel", 9],
