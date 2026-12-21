@@ -5621,7 +5621,8 @@ function noelCover(el){
   const set = (e, o, tr) => { if(e){ e.style.opacity = o; e.style.transform = tr || ''; } };
   // L'accueil est redessiné plusieurs fois au chargement (données locales, puis données à jour) :
   // l'horloge de l'animation est donc gardée pour toute la page, et ne démarre qu'une fois l'image chargée.
-  if(NOEL_CALM === null){ let seen = false; try { seen = sessionStorage.getItem('noel_vu') === '1'; } catch(e){} NOEL_CALM = (seen && !/[?&]anim/.test(location.search)) || matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  // Will (21/12) : l'animation se joue à chaque ouverture du site (sauf si le téléphone demande moins d'animations)
+  if(NOEL_CALM === null) NOEL_CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const calm = NOEL_CALM;
   if(!calm && NOEL_T0 === null && !NOEL_WAIT){
     NOEL_WAIT = true; let done = false;
@@ -5632,7 +5633,6 @@ function noelCover(el){
   const frame = now => {
     if(!hc.isConnected) return;
     const t = calm ? 9 : NOEL_T0 === null ? 0 : (now - NOEL_T0) / 1000;
-    if(!calm && t > 3.6){ try { sessionStorage.setItem('noel_vu', '1'); } catch(e){} }
     const p = eo(seg(t, 0, 2.6)); set(E.w, cl(seg(t, 0, 1.2)), `scale(${1.25 - 0.25 * p})`);
     const nm = eo(seg(t, 0.6, 1.4)); set(E.top, nm); set(E.sched, nm);
     const d = eo(seg(t, 1.6, 2.7)); set(E.l, d, `translate(${-60*(1-d)}%,${-60*(1-d)}%)`); set(E.r, d, `translate(${60*(1-d)}%,${-60*(1-d)}%)`);
