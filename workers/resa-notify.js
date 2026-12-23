@@ -1025,7 +1025,40 @@ async function unsub(env, url) {
   return page('C’est noté : vous ne recevrez plus nos offres par email.');
 }
 const nl = s => esc(s).replace(/\n/g, '<br>');
+// Modèle « Fêtes » (23/12/2026) : l'email des plateaux de fêtes, mis en page d'un bloc (image d'en-tête, bandeau code promo, retrait).
+const FETES_IMG = 'https://drevici-preview.beltab.app/paris/media/noel/email/';
+function fetesHtml(st, f, unsubUrl) {
+  const url = /^https:\/\/[a-z0-9.-]+\//.test(f.url || '') ? esc(f.url) : 'https://drevicioyster.com/paris/noel2026';
+  const NAVY = '#0D255C', CREAM = '#F6F1E7', GOLD = '#F1D58E', SKY = '#C4D6E1';
+  const serif = `'Playfair Display',Georgia,'Times New Roman',serif`, sans = `Arial,Helvetica,sans-serif`;
+  const t = (k, d) => esc(f[k] != null && f[k] !== '' ? f[k] : d);
+  const title = t('title', 'Le 31 sur un plateau.').replace(/^(\S+\s+\S+)\s+(.*)$/, '$1 <i>$2</i>');
+  const addr = [st.restaurant_name, st.address].filter(Boolean).map(esc).join(', ');
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>:root{color-scheme:light only;supported-color-schemes:light only}@media (max-width:520px){.st{display:block!important;width:100%!important}.st2{border-left:0!important;border-top:1px solid rgba(241,213,142,.35)!important;padding-top:18px!important;margin-top:6px}.bimg{width:150px!important;height:150px!important}}</style><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet"><title>${t('subject', 'Les fêtes sur un plateau')}</title></head>
+<body style="margin:0;padding:0;background:#ECE8E1"><div style="display:none;max-height:0;overflow:hidden">${t('preheader', 'Vos plateaux de fruits de mer pour le réveillon, −10 % avec le code DREVICI.')}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ECE8E1"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${CREAM}"><tr><td>
+<a href="${url}"><img src="${FETES_IMG}hero.jpg" width="600" alt="Fêtes : nos plateaux de fruits de mer, Drevici Oyster" style="display:block;width:100%;max-width:600px;height:auto;border:0"></a>
+<div style="padding:22px 34px 34px;text-align:center"><h1 style="margin:0 0 16px;font-family:${serif};font-size:36px;line-height:1.15;font-weight:normal;color:${NAVY}">${title}</h1>
+<p style="margin:0;font-family:${sans};font-size:17px;line-height:1.6;color:${NAVY}">${nl(f.text || 'Plutôt huîtres et gambas ou langoustines et homard ? Choisissez votre plateau de fruits de mer ou composez le vôtre à la carte.')}</p></div>
+<div style="height:2px;background:#D6B677"></div>
+<div style="background:${NAVY};padding:30px 24px 34px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td class="st" width="50%" align="center" valign="middle" style="padding:0 10px"><div style="font-family:${serif};font-size:50px;line-height:1;color:${GOLD}">${t('pct', '−10 %')}</div><div style="font-family:${serif};font-style:italic;font-size:18px;color:#ffffff;margin:8px 0 2px">avec le code</div><div style="font-family:${sans};font-size:26px;font-weight:bold;letter-spacing:3px;color:#ffffff">${t('code', 'DREVICI')}</div></td>
+<td class="st st2" width="50%" align="center" valign="middle" style="padding:0 10px;border-left:1px solid rgba(241,213,142,.35)"><div style="font-family:${sans};font-size:13px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:${GOLD}">${t('kicker', 'Pour le réveillon')}</div><div style="font-family:${sans};font-size:17px;color:#ffffff;margin:8px 0 4px">Commandez jusqu’au</div><div style="font-family:${serif};font-size:30px;font-weight:bold;color:#ffffff">${t('deadline', '28 décembre')}</div></td>
+</tr></table>
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:28px auto 0"><tr><td style="border-radius:999px;background:${GOLD}"><a href="${url}" style="display:inline-block;padding:17px 40px;font-family:${sans};font-size:18px;font-weight:bold;color:${NAVY};text-decoration:none;border-radius:999px">${t('cta', 'Choisir mon plateau')} &rarr;</a></td></tr></table></div>
+<div style="background:${SKY};padding:30px 28px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td width="200" valign="middle"><a href="${url}"><img class="bimg" src="${FETES_IMG}huitres.png" width="190" height="190" alt="" style="display:block;border:0;width:190px;height:190px"></a></td>
+<td valign="middle" style="padding-left:18px;font-family:${sans};color:${NAVY}"><div style="font-family:${serif};font-style:italic;font-size:27px;line-height:1.2;margin:0 0 14px">${t('title2', 'La mer à votre table.')}</div>
+<div style="font-size:16px;font-weight:bold;margin:0 0 3px">Retrait en boutique</div><div style="font-size:16px;margin:0 0 12px">${t('pickup', '8 rue Biot, Paris 17e')}</div><div style="font-size:16px"><b>Livraison</b> ${t('delivery', 'dans tout Paris, sous conditions')}</div></td>
+</tr></table></div>
+<div style="padding:22px 20px 26px;text-align:center;font-family:${sans};font-size:14px;line-height:1.7;color:${NAVY}">${addr}<br><a href="${unsubUrl}" style="color:#5b6478">Se désinscrire</a></div>
+</td></tr></table></td></tr></table></body></html>`;
+}
 function campaignHtml(st, tpl, f, unsubUrl) {
+  if (tpl === 'fetes') return fetesHtml(st, f, unsubUrl);
   const col = /^#[0-9a-f]{3,8}$/i.test(f.color || '') ? f.color : '#10285e';
   const font = String(f.font || 'Playfair Display').replace(/[^\w\s-]/g, '');
   const serif = `'${font}',Georgia,'Times New Roman',serif`;
