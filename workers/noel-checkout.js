@@ -27,7 +27,9 @@ const PLATEAUX = {
 };
 const EXTRAS = {
   'saint-jacques-a-la-bretonne': ['Rillettes de Saint-Jacques à la bretonne', 11],
+  'langoustine-au-safran-breton': ['Rillettes de langoustine au safran breton', 11],
   'truite-de-bretagne': ['Rillettes de truite de Bretagne', 9],
+  'truite-de-bretagne-bio': ['Rillettes de truite de Bretagne bio', 9],
   'maquereau-au-poivre-de-sichuan': ['Rillettes de maquereau au poivre de Sichuan', 9],
   'soleil': ["Tartare d'algues aux poivrons grillés", 9],
   'nature': ["Tartare d'algues nature", 9],
